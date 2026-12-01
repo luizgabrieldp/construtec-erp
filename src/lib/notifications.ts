@@ -9,7 +9,7 @@ import { ATUALIZACOES_SISTEMA } from '@/data/atualizacoes';
 export const STORAGE_KEY_NOTIFICACOES_LIDAS = 'construtec:notificacoes:lidas:v1';
 export const STORAGE_KEY_WEBPUSH_SUB = 'construtec:webpush:sub:v1';
 export const VAPID_PUBLIC_KEY =
-  'BF8LPrKxN_d4mvm15EDeeywp8eKTmF_iGky1ENIlQEZPdh9ropt15QQjNuC0y5Chw-i3kdULZrOgQ1mRPqxahts';
+  'BB6sfYbcNjW1CNJwAV4ct7L2ln04Ma4Bw2iE3gcm7UUsYkzd4VZGYFKSQywsV1mf4xrhzJDI2QcrXxEUzJ148wI';
 
 export function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);

@@ -1,9 +1,9 @@
-// CONSTRUTEC ERP - Service Worker v9 (Web Push VAPID, Resumo Matinal Seg-Sex 07:30, Horários Exatos & Cache Offline)
-const CACHE_NAME = 'construtec-pwa-v9';
+// CONSTRUTEC ERP - Service Worker v10 (Web Push VAPID, Resumo Matinal Seg-Sex 07:30, Horários Exatos & Cache Offline)
+const CACHE_NAME = 'construtec-pwa-v10';
 const STATE_CACHE_NAME = 'construtec-sw-state-v1';
 const STATE_CACHE_URL = '/__sw_state_construtec.json';
 const VAPID_PUBLIC_KEY =
-  'BF8LPrKxN_d4mvm15EDeeywp8eKTmF_iGky1ENIlQEZPdh9ropt15QQjNuC0y5Chw-i3kdULZrOgQ1mRPqxahts';
+  'BB6sfYbcNjW1CNJwAV4ct7L2ln04Ma4Bw2iE3gcm7UUsYkzd4VZGYFKSQywsV1mf4xrhzJDI2QcrXxEUzJ148wI';
 const FIRESTORE_MAIN_STATE_URL =
   'https://firestore.googleapis.com/v1/projects/construtec-erp-2026/databases/(default)/documents/erp/dados';
 

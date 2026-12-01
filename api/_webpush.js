@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 
 export const VAPID_PUBLIC_KEY =
   process.env.VAPID_PUBLIC_KEY ||
-  'BF8LPrKxN_d4mvm15EDeeywp8eKTmF_iGky1ENIlQEZPdh9ropt15QQjNuC0y5Chw-i3kdULZrOgQ1mRPqxahts';
+  'BB6sfYbcNjW1CNJwAV4ct7L2ln04Ma4Bw2iE3gcm7UUsYkzd4VZGYFKSQywsV1mf4xrhzJDI2QcrXxEUzJ148wI';
 
 export const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
 
