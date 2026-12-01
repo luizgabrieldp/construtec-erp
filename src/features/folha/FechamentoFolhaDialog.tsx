@@ -194,6 +194,7 @@ export function FechamentoFolhaDialog({ open, onClose }: FechamentoFolhaDialogPr
       funcionarioFuncao: getLabelFuncao(funcionario.funcao),
       funcionarioRegime: funcionario.regime,
       funcionarioTelefone: funcionario.telefone,
+      funcionarioPix: funcionario.chavePix,
       tipo,
       inicio,
       fim,
@@ -219,6 +220,7 @@ export function FechamentoFolhaDialog({ open, onClose }: FechamentoFolhaDialogPr
       <Dialog
         open={open && !reciboGerado}
         onClose={onClose}
+        closeOnBackdrop={false}
         title="Fechamento de Folha de Pagamento"
         subtitle="Apure os dias trabalhados, lance extras/vales e gere a conta a pagar com rateio por obra"
         wide
@@ -227,11 +229,16 @@ export function FechamentoFolhaDialog({ open, onClose }: FechamentoFolhaDialogPr
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Colaborador">
               <Select value={funcionarioId} onChange={(e) => setFuncionarioId(e.target.value)} required>
-                {data.funcionarios.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.nome} ({getLabelFuncao(f.funcao)} - {LABEL_REGIME[f.regime] || f.regime})
-                  </option>
-                ))}
+                {[...data.funcionarios]
+                  .sort((a, b) => {
+                    if (a.ativo !== b.ativo) return a.ativo ? -1 : 1;
+                    return a.nome.localeCompare(b.nome, 'pt-BR');
+                  })
+                  .map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.nome} ({getLabelFuncao(f.funcao)} - {LABEL_REGIME[f.regime] || f.regime}){!f.ativo ? ' [Inativo]' : ''}
+                    </option>
+                  ))}
               </Select>
             </Field>
 
@@ -367,7 +374,7 @@ export function FechamentoFolhaDialog({ open, onClose }: FechamentoFolhaDialogPr
         </Field>
 
         {periodoInvalido && (
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-400">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-400">
             A data inicial não pode ser maior que a data final do período.
           </div>
         )}

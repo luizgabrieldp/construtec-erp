@@ -1,0 +1,27 @@
+name: Notificações Web Push CONSTRUTEC
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  disparar-lembretes:
+    runs-on: ubuntu-latest
+    if: ${{ vars.APP_URL != '' || secrets.APP_URL != '' }}
+    steps:
+      - name: Acionar endpoint de lembretes agendados
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "APP_URL não configurada nos secrets; pulando execução."
+            exit 0
+          fi
+          TARGET="${APP_URL%/}/api/cron-notifications"
+          if [ -n "$CRON_SECRET" ]; then
+            curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$TARGET"
+          else
+            curl -fsS "$TARGET"
+          fi

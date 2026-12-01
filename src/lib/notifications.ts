@@ -114,9 +114,9 @@ export async function sincronizarInscricaoWebPush(usuarioIdParam?: string): Prom
       );
     } catch {}
 
-    // Sincronizar inscrição no Firestore para disparos serverless com navegador fechado
+    // Sincronizar inscrição no Firestore na coleção 'erp' (compatível com firestore.rules e APIs)
     try {
-      const pushDocRef = doc(db, 'construtec_erp', 'push_subscriptions');
+      const pushDocRef = doc(db, 'erp', 'push_subscriptions');
       const snap = await getDoc(pushDocRef);
       let lista: Array<{
         endpoint: string;
@@ -124,10 +124,15 @@ export async function sincronizarInscricaoWebPush(usuarioIdParam?: string): Prom
         subscription: PushSubscriptionJSON;
         updatedAt: number;
       }> = [];
-      if (snap.exists() && snap.data()?.payload) {
-        const parsed = JSON.parse(snap.data().payload);
-        if (Array.isArray(parsed.subscriptions)) {
-          lista = parsed.subscriptions;
+      if (snap.exists()) {
+        const snapData = snap.data();
+        if (Array.isArray(snapData?.subscriptions)) {
+          lista = snapData.subscriptions;
+        } else if (typeof snapData?.payload === 'string') {
+          const parsed = JSON.parse(snapData.payload);
+          if (Array.isArray(parsed.subscriptions)) {
+            lista = parsed.subscriptions;
+          }
         }
       }
       const filtrada = lista.filter((item) => item.endpoint !== subJson.endpoint);
@@ -140,6 +145,7 @@ export async function sincronizarInscricaoWebPush(usuarioIdParam?: string): Prom
       // Mantém até as 50 inscrições mais recentes
       const compactada = filtrada.slice(-50);
       await setDoc(pushDocRef, {
+        subscriptions: compactada,
         payload: JSON.stringify({ subscriptions: compactada }),
         updatedAt: new Date().toISOString(),
       });
@@ -149,6 +155,63 @@ export async function sincronizarInscricaoWebPush(usuarioIdParam?: string): Prom
   } catch {
     return null;
   }
+}
+
+/**
+ * Remove a inscrição Web Push do aparelho atual no Firestore e cancela push local ao fazer logout
+ */
+export async function desinscreverWebPushAtual(usuarioIdParam?: string): Promise<void> {
+  if (typeof window === 'undefined') return;
+  let endpointRemovido: string | undefined;
+
+  try {
+    const rawLocal = localStorage.getItem(STORAGE_KEY_WEBPUSH_SUB);
+    if (rawLocal) {
+      const parsed = JSON.parse(rawLocal) as { subscription?: { endpoint?: string } };
+      endpointRemovido = parsed?.subscription?.endpoint;
+    }
+    localStorage.removeItem(STORAGE_KEY_WEBPUSH_SUB);
+  } catch {}
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = await reg?.pushManager?.getSubscription?.();
+      if (sub) {
+        endpointRemovido = endpointRemovido || sub.endpoint;
+        await sub.unsubscribe().catch(() => {});
+      }
+      const worker = reg?.active || navigator.serviceWorker.controller;
+      worker?.postMessage({ type: 'CLEAR_SW_STATE' });
+    }
+  } catch {}
+
+  if (!endpointRemovido && !usuarioIdParam) return;
+  try {
+    const pushDocRef = doc(db, 'erp', 'push_subscriptions');
+    const snap = await getDoc(pushDocRef);
+    if (!snap.exists()) return;
+    const snapData = snap.data();
+    let lista: Array<{ endpoint?: string; usuarioId?: string }> = [];
+    if (Array.isArray(snapData?.subscriptions)) {
+      lista = snapData.subscriptions;
+    } else if (typeof snapData?.payload === 'string') {
+      const parsed = JSON.parse(snapData.payload);
+      if (Array.isArray(parsed.subscriptions)) lista = parsed.subscriptions;
+    }
+    const filtrada = lista.filter((item) => {
+      if (endpointRemovido && item.endpoint === endpointRemovido) return false;
+      if (usuarioIdParam && !endpointRemovido && item.usuarioId === usuarioIdParam) return false;
+      return true;
+    });
+    if (filtrada.length !== lista.length) {
+      await setDoc(pushDocRef, {
+        subscriptions: filtrada,
+        payload: JSON.stringify({ subscriptions: filtrada }),
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  } catch {}
 }
 
 export const requestNotificationPermission = async (): Promise<NotificationPermission | 'unsupported'> => {
@@ -245,9 +308,12 @@ const getNotificationAssets = () => {
   };
 };
 
-export const sendNotification = async (title: string, options?: NotificationOptions & { data?: { url?: string } }) => {
-  if (!isNotificationSupported()) return;
-  if (Notification.permission !== 'granted') return;
+export const sendNotification = async (
+  title: string,
+  options?: NotificationOptions & { data?: { url?: string } },
+): Promise<boolean> => {
+  if (!isNotificationSupported()) return false;
+  if (Notification.permission !== 'granted') return false;
 
   const { icon, badge } = getNotificationAssets();
   const notificationOptions: NotificationOptions & { vibrate?: number[]; renotify?: boolean; silent?: boolean | null } = {
@@ -275,7 +341,7 @@ export const sendNotification = async (title: string, options?: NotificationOpti
       }
       if (reg && reg.showNotification) {
         await reg.showNotification(title, notificationOptions);
-        return;
+        return true;
       }
     }
   } catch (err) {
@@ -289,8 +355,10 @@ export const sendNotification = async (title: string, options?: NotificationOpti
         window.focus();
       } catch {}
     };
+    return true;
   } catch (e) {
     console.warn('Erro ao disparar notificação via Notification API:', e);
+    return false;
   }
 };
 
@@ -324,8 +392,8 @@ function saveDisparosDoDia(hoje: string, set: Set<string>): void {
 }
 
 /**
- * Valida se uma tarefa é relevante para ser notificada ou exibida para o usuário logado
- * (se foi atribuída a ele, a todos ou criada por ele)
+ * Valida se uma tarefa deve ser exibida para acompanhamento pelo usuário logado
+ * (para todos, criada/atribuída em 'eu', ou delegada em 'usuario' para ele ou criada por ele)
  */
 export function isTarefaRelevanteParaUsuario(
   t: {
@@ -336,14 +404,38 @@ export function isTarefaRelevanteParaUsuario(
   usuarioAtual?: { id: string } | null,
 ): boolean {
   if (!usuarioAtual) return true;
-  const isParaTodos = !t.destinatarioTipo || t.destinatarioTipo === 'todos';
-  const isParaMim =
-    t.destinatarioTipo === 'eu' &&
-    (!t.destinatarioId || t.destinatarioId === usuarioAtual.id || t.criadoPorId === usuarioAtual.id);
+  if (!t.destinatarioTipo || t.destinatarioTipo === 'todos') return true;
+  if (t.destinatarioTipo === 'eu') {
+    if (!t.destinatarioId) return !t.criadoPorId || t.criadoPorId === usuarioAtual.id;
+    return t.destinatarioId === usuarioAtual.id;
+  }
   const isAtribuidaAEle = t.destinatarioId === usuarioAtual.id;
   const isCriadaPorEle = t.criadoPorId === usuarioAtual.id;
+  return isAtribuidaAEle || isCriadaPorEle;
+}
 
-  return isParaTodos || isParaMim || isAtribuidaAEle || isCriadaPorEle;
+/**
+ * Valida se uma tarefa deve disparar NOTIFICAÇÃO (Push / Sino) para o usuário logado:
+ * Tarefas delegadas para outro usuário ('usuario') notificam exclusivamente o destinatário.
+ */
+export function isTarefaNotificavelParaUsuario(
+  t: {
+    destinatarioTipo?: 'eu' | 'todos' | 'usuario';
+    destinatarioId?: string;
+    criadoPorId?: string;
+  },
+  usuarioAtual?: { id: string } | null,
+): boolean {
+  if (!usuarioAtual) return true;
+  if (!t.destinatarioTipo || t.destinatarioTipo === 'todos') return true;
+  if (t.destinatarioTipo === 'eu') {
+    if (!t.destinatarioId) return !t.criadoPorId || t.criadoPorId === usuarioAtual.id;
+    return t.destinatarioId === usuarioAtual.id;
+  }
+  if (t.destinatarioTipo === 'usuario') {
+    return t.destinatarioId === usuarioAtual.id;
+  }
+  return false;
 }
 
 export interface TarefaNotificavel {
@@ -392,7 +484,7 @@ export function avaliarNotificacoesPendentesAgora(params: {
   const alertas: AlertaAgendadoDisparo[] = [];
 
   const relevantes = tarefas.filter(
-    (t) => !t.concluida && t.data <= hoje && isTarefaRelevanteParaUsuario(t, usuarioAtual),
+    (t) => !t.concluida && t.data <= hoje && isTarefaNotificavelParaUsuario(t, usuarioAtual),
   );
   const atrasadas = relevantes.filter((t) => t.data < hoje);
   const hojeDiaInteiro = relevantes.filter((t) => t.data === hoje && (t.diaInteiro || !t.horario));
@@ -575,7 +667,7 @@ export function agendarTimersExatosDoDia() {
   // 2. Timers exatos para cada tarefa de hoje com horário específico (HH:mm)
   for (const t of data.tarefas) {
     if (t.concluida || t.data !== hoje || t.diaInteiro || !t.horario) continue;
-    if (!isTarefaRelevanteParaUsuario(t, usuarioAtual)) continue;
+    if (!isTarefaNotificavelParaUsuario(t, usuarioAtual)) continue;
     const tKey = `${hoje}:${userKey}:${t.id}`;
     if (disparosHoje.has(tKey)) continue;
 

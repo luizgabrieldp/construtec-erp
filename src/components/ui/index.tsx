@@ -1,4 +1,5 @@
 import { forwardRef, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 // ---------------------------------------------------------------- Button
@@ -67,10 +68,10 @@ type Tone = 'neutral' | 'orange' | 'green' | 'red' | 'amber' | 'blue';
 const TONES: Record<Tone, string> = {
   neutral: 'bg-surface-2 text-muted border-line',
   orange: 'bg-brand/10 text-brand border-brand/25',
-  green: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25',
-  red: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/25',
-  amber: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25',
-  blue: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/25',
+  green: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25',
+  red: 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/25',
+  amber: 'bg-amber-500/10 text-amber-800 dark:text-amber-400 border-amber-500/25',
+  blue: 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/25',
 };
 
 export function Badge({ tone = 'neutral', className, children }: { tone?: Tone; className?: string; children: ReactNode }) {
@@ -82,13 +83,26 @@ export function Badge({ tone = 'neutral', className, children }: { tone?: Tone; 
 }
 
 // ---------------------------------------------------------------- Form fields
-export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
+export function Field({
+  label,
+  hint,
+  children,
+  className,
+  as = 'label',
+}: {
+  label: string;
+  hint?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  as?: 'label' | 'div';
+}) {
+  const Tag = as;
   return (
-    <label className={cn('flex flex-col gap-1.5', className)}>
+    <Tag className={cn('flex flex-col gap-1.5', className)}>
       <span className="text-xs font-semibold text-muted">{label}</span>
       {children}
       {hint && <span className="text-[11px] text-muted">{hint}</span>}
-    </label>
+    </Tag>
   );
 }
 
@@ -100,12 +114,79 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
 });
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, ...rest }, ref) {
-  return <select ref={ref} className={cn(inputBase, 'pr-8', className)} {...rest} />;
+  return (
+    <div className="relative w-full">
+      <select ref={ref} className={cn(inputBase, 'appearance-none pr-9 cursor-pointer', className)} {...rest} />
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+    </div>
+  );
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...rest }, ref) {
   return <textarea ref={ref} className={cn(inputBase, 'h-auto min-h-20 py-2', className)} {...rest} />;
 });
+
+// ---------------------------------------------------------------- SegmentedTabs (Abas unificadas)
+export interface SegmentedTabItem<T extends string = string> {
+  id: T;
+  label: ReactNode;
+  icon?: ReactNode;
+  count?: number;
+}
+
+export function SegmentedTabs<T extends string>({
+  items,
+  value,
+  onChange,
+  className,
+}: {
+  items: SegmentedTabItem<T>[];
+  value: T;
+  onChange: (id: T) => void;
+  className?: string;
+}) {
+  return (
+    <div
+      role="tablist"
+      className={cn(
+        'inline-flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface-2/80 p-1',
+        className,
+      )}
+    >
+      {items.map((item) => {
+        const active = value === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(item.id)}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer select-none',
+              active
+                ? 'bg-surface text-fg shadow-xs ring-1 ring-line/60'
+                : 'text-muted hover:text-fg',
+            )}
+          >
+            {item.icon}
+            <span>{item.label}</span>
+            {typeof item.count === 'number' && (
+              <span
+                className={cn(
+                  'rounded-full px-1.5 py-0.5 text-[10px] tabular-nums',
+                  active ? 'bg-brand/12 text-brand font-bold' : 'bg-surface/80 text-muted',
+                )}
+              >
+                {item.count}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------- Page header
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {

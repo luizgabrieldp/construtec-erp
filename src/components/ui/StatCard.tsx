@@ -7,7 +7,7 @@ export interface StatCardProps {
   value: ReactNode;
   hint?: ReactNode;
   icon: ReactNode;
-  tone?: 'brand' | 'green' | 'red' | 'amber' | 'blue';
+  tone?: 'neutral' | 'brand' | 'green' | 'red' | 'amber' | 'blue';
   className?: string;
   to?: To;
   onClick?: MouseEventHandler<HTMLElement>;
@@ -19,24 +19,28 @@ const TONE_THEME: Record<
   NonNullable<StatCardProps['tone']>,
   { badge: string; accent: string }
 > = {
+  neutral: {
+    badge: 'bg-surface-2 text-muted border border-line',
+    accent: 'border-l-line',
+  },
   brand: {
     badge: 'bg-brand/10 text-brand border border-brand/20',
     accent: 'border-l-brand',
   },
   green: {
-    badge: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20',
+    badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20',
     accent: 'border-l-emerald-500',
   },
   red: {
-    badge: 'bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20',
+    badge: 'bg-red-500/10 text-red-700 dark:text-red-400 border border-red-500/20',
     accent: 'border-l-red-500',
   },
   amber: {
-    badge: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20',
+    badge: 'bg-amber-500/10 text-amber-800 dark:text-amber-400 border border-amber-500/20',
     accent: 'border-l-amber-500',
   },
   blue: {
-    badge: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20',
+    badge: 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-500/20',
     accent: 'border-l-sky-500',
   },
 };

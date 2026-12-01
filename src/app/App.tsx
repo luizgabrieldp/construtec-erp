@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
+import { Toaster } from '@/components/ui/Toast';
 import { useThemeEffect } from '@/hooks';
 
 const LoginPage = lazy(() => import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage })));
@@ -16,7 +17,7 @@ function PageSuspense({ children }: { children: ReactNode }) {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-[40vh] items-center justify-center p-6 text-sm text-[var(--fg-muted)]">
+        <div className="flex min-h-[40vh] items-center justify-center p-6 text-sm text-muted">
           Carregando módulo...
         </div>
       }
@@ -45,5 +46,10 @@ const router = createBrowserRouter([
 
 export function App() {
   useThemeEffect();
-  return <RouterProvider router={router} />;
+  return (
+    <>
+      <RouterProvider router={router} />
+      <Toaster />
+    </>
+  );
 }

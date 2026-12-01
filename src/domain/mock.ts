@@ -33,7 +33,6 @@ import {
   chaveApontamento,
   compraDistribuicao,
   compraTotal,
-  custoLocacao,
   escalarDistribuicao,
   gerarContasRecorrentes,
   gerarParcelas,
@@ -310,51 +309,8 @@ export function gerarDadosDemo(hoje: ISODate = today()): ErpData {
   [[-55, 60], [-10, 80]].forEach(([dd, q]) => saida(dd, 'm_tubo25', G, q, 'Rede de água fria'));
   saida(-40, 'm_tubo25', J, 40, 'Rede de água fria');
 
-  // ------------------------------------------------------------ locações
+  // ------------------------------------------------------------ locações (módulo descontinuado na UI)
   const locacoes: Locacao[] = [];
-  const faturar = (l: Locacao, ate: ISODate, prazo: number, forma: FormaPagamento) => {
-    const valor = round2(custoLocacao(l, ate) - l.valorFaturado);
-    if (valor <= 0) return;
-    const c = pushConta({
-      descricao: `Locação ${l.equipamento} — até ${fmtDate(ate)}`,
-      categoria: 'locacao',
-      fornecedorId: l.fornecedorId,
-      valor,
-      vencimento: addDays(ate, prazo),
-      status: 'pendente',
-      origem: 'locacao',
-      origemId: l.id,
-      distribuicao: [{ centroId: l.obraId, valor }],
-    });
-    liquidar(c, forma);
-    l.valorFaturado = round2(l.valorFaturado + valor);
-  };
-  const novaLoc = (l: Omit<Locacao, 'id' | 'valorFaturado' | 'horas'> & { horas?: Locacao['horas'] }) => {
-    const loc: Locacao = { id: id('loc'), valorFaturado: 0, horas: [], ...l };
-    locacoes.push(loc);
-    return loc;
-  };
-
-  const betoneira = novaLoc({ obraId: J, fornecedorId: 'f_andaimes', equipamento: 'Betoneira 400L', quantidade: 2, tarifa: 'mensal', valor: 380, dataRetirada: d(-110), status: 'ativa' });
-  [-80, -50, -20].forEach((x) => faturar(betoneira, d(x), 10, 'boleto'));
-
-  const andaime = novaLoc({ obraId: G, fornecedorId: 'f_andaimes', equipamento: 'Andaime tubular (módulo 1,5m)', quantidade: 40, tarifa: 'mensal', valor: 32, dataRetirada: d(-70), status: 'ativa' });
-  [-40, -10].forEach((x) => faturar(andaime, d(x), 10, 'boleto'));
-
-  const retro = novaLoc({ obraId: V, fornecedorId: 'f_locamaq', equipamento: 'Retroescavadeira JCB 3CX', quantidade: 1, tarifa: 'hora', valor: 210, dataRetirada: d(-92), status: 'ativa' });
-  for (const dia of eachDay(d(-92), T)) {
-    const wd = weekday(dia);
-    if (wd === 2 || wd === 4 || (wd === 5 && rnd() < 0.5)) retro.horas.push({ data: dia, horas: 5 + Math.round(rnd() * 3) });
-  }
-  [-62, -32, -2].forEach((x) => faturar(retro, d(x), 15, 'transferencia'));
-
-  const bobcat = novaLoc({ obraId: V, fornecedorId: 'f_locamaq', equipamento: 'Mini-carregadeira Bobcat S450', quantidade: 1, tarifa: 'diaria', valor: 620, dataRetirada: d(-40), dataDevolucao: d(-26), status: 'devolvida' });
-  faturar(bobcat, d(-26), 15, 'boleto');
-
-  novaLoc({ obraId: J, fornecedorId: 'f_locamaq', equipamento: 'Compactador de solo (sapo)', quantidade: 1, tarifa: 'diaria', valor: 95, dataRetirada: d(-12), status: 'ativa' });
-
-  const munck = novaLoc({ obraId: G, fornecedorId: 'f_locamaq', equipamento: 'Caminhão Munck 12t', quantidade: 1, tarifa: 'diaria', valor: 1100, dataRetirada: d(-5), dataDevolucao: d(-4), status: 'devolvida' });
-  faturar(munck, d(-4), 14, 'boleto');
 
   // ------------------------------------------------------------ funcionários
   const funcionarios: Funcionario[] = [
@@ -650,7 +606,7 @@ export function gerarDadosDemo(hoje: ISODate = today()): ErpData {
       observacoes: 'Verificar se veio a quantidade correta na NF (40 sacos de CP-II)',
       data: T,
       diaInteiro: true,
-      horario: '08:00',
+      horario: '07:30',
       recorrencia: 'nenhuma',
       prioridade: 'alta',
       obraId: 'o_jardins',
@@ -681,7 +637,7 @@ export function gerarDadosDemo(hoje: ISODate = today()): ErpData {
       observacoes: 'Checar área de alvenaria concluída no 2º pavimento',
       data: d(1),
       diaInteiro: true,
-      horario: '08:00',
+      horario: '07:30',
       recorrencia: 'quinzenal',
       prioridade: 'alta',
       obraId: 'o_galeria',
@@ -692,27 +648,12 @@ export function gerarDadosDemo(hoje: ISODate = today()): ErpData {
       destinatarioNome: 'Administrador Construtec',
     },
     {
-      id: 'tar_4',
-      titulo: 'Renovação da locação do andaime tubular',
-      observacoes: 'Ligar para a fornecedora Andaimes & Cia',
-      data: d(2),
-      diaInteiro: false,
-      horario: '10:00',
-      recorrencia: 'mensal',
-      prioridade: 'media',
-      obraId: 'o_galeria',
-      concluida: false,
-      criadoEm: agora,
-      destinatarioTipo: 'todos',
-      destinatarioNome: 'Todos os usuários',
-    },
-    {
       id: 'tar_5',
       titulo: 'Vistoria técnica de instalações elétricas',
       observacoes: 'Acompanhar engenheiro eletricista',
       data: d(-1),
       diaInteiro: true,
-      horario: '08:00',
+      horario: '07:30',
       recorrencia: 'nenhuma',
       prioridade: 'baixa',
       obraId: 'o_vista',

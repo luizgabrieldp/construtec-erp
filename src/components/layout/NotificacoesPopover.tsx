@@ -23,7 +23,7 @@ import { useAuth } from '@/data/auth';
 import { useHoje } from '@/hooks';
 import { ATUALIZACOES_SISTEMA, type ReleaseVersao } from '@/data/atualizacoes';
 import {
-  isTarefaRelevanteParaUsuario,
+  isTarefaNotificavelParaUsuario,
   getStorageKeyNotificacoes,
   getNotificacoesLidas,
   saveNotificacoesLidas,
@@ -83,6 +83,10 @@ export function NotificacoesPopover() {
 
   // Fecha ao clicar fora ou pressionar ESC
   useEffect(() => {
+    setPermissaoNotif(getNotificationPermission());
+  }, [aberto]);
+
+  useEffect(() => {
     if (!aberto) return;
     const handleClickFora = (e: MouseEvent | TouchEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -109,7 +113,7 @@ export function NotificacoesPopover() {
         if (t.concluida) return false;
         // Notificar tarefas de hoje ou pendentes que venceram antes
         if (t.data > hoje) return false;
-        return isTarefaRelevanteParaUsuario(t, usuarioAtual);
+        return isTarefaNotificavelParaUsuario(t, usuarioAtual);
       })
       .sort((a, b) => {
         const atrasadaA = a.data < hoje;
@@ -264,7 +268,7 @@ export function NotificacoesPopover() {
             : 'Central de Notificações (em dia)'
         }
         className={cn(
-          'relative inline-flex size-8 sm:size-9 items-center justify-center rounded-xl border border-line transition-all cursor-pointer shrink-0 select-none',
+          'relative inline-flex size-11 sm:size-9 items-center justify-center rounded-xl border border-line transition-all cursor-pointer shrink-0 select-none',
           aberto
             ? 'bg-brand/10 text-brand border-brand/40 shadow-xs ring-2 ring-brand/20'
             : 'bg-surface-2/70 text-fg hover:bg-surface-2 hover:border-brand/30 active:scale-95 shadow-xs',
@@ -381,33 +385,39 @@ export function NotificacoesPopover() {
                     return (
                       <div
                         key={t.id}
-                        onClick={() => irParaTarefas(t)}
                         className={cn(
-                          'group relative flex items-start gap-2 rounded-xl border p-2.5 transition-all cursor-pointer hover:border-brand/40',
+                          'group relative flex items-start gap-2 rounded-xl border p-2.5 transition-all hover:border-brand/40',
                           lida ? 'border-line bg-surface/60 opacity-80' : 'border-line/80 bg-surface shadow-xs',
                           atrasada && 'border-red-500/30 bg-red-500/5',
                         )}
                       >
-                        {/* Ações Rápidas: Concluir e Excluir lado a lado */}
-                        <div className="flex items-center gap-0.5 shrink-0 mt-0.5">
+                        {/* Ações Rápidas: Concluir e Excluir espaçados contra toque acidental */}
+                        <div className="flex items-center gap-2 shrink-0">
                           <button
                             type="button"
                             onClick={(e) => concluirTarefa(t, e)}
                             title="Marcar como concluída"
-                            className="p-1 rounded-md text-muted hover:text-emerald-500 hover:bg-emerald-500/10 transition-colors shrink-0 cursor-pointer"
+                            aria-label={`Concluir tarefa ${t.titulo}`}
+                            className="p-1.5 rounded-md text-muted hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors shrink-0 cursor-pointer"
                           >
-                            <Circle className="size-4.5 text-muted hover:text-emerald-500 transition-colors" />
+                            <Circle className="size-4.5" />
                           </button>
                           <button
                             type="button"
                             onClick={(e) => excluirTarefa(t, e)}
                             title="Excluir tarefa"
-                            className="p-1 rounded-md text-muted/60 hover:text-red-500 hover:bg-red-500/10 transition-colors shrink-0 cursor-pointer"
+                            aria-label={`Excluir tarefa ${t.titulo}`}
+                            className="p-1.5 rounded-md text-muted/70 hover:text-red-500 hover:bg-red-500/10 transition-colors shrink-0 cursor-pointer"
                           >
                             <Trash2 className="size-3.5" />
                           </button>
                         </div>
 
+                        <button
+                          type="button"
+                          onClick={() => irParaTarefas(t)}
+                          className="flex-1 min-w-0 text-left flex items-start gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 rounded-lg"
+                        >
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="text-xs font-semibold text-fg truncate">
@@ -443,12 +453,12 @@ export function NotificacoesPopover() {
                               {t.diaInteiro ? (
                                 <>
                                   <Sun className="size-3 text-amber-500" />
-                                  <span>08:00 (Dia todo)</span>
+                                  <span>07:30 (Dia todo)</span>
                                 </>
                               ) : (
                                 <>
                                   <Clock className="size-3 text-brand" />
-                                  <span>{t.horario || '08:00'}</span>
+                                  <span>{t.horario || '07:30'}</span>
                                 </>
                               )}
                             </span>
@@ -468,6 +478,7 @@ export function NotificacoesPopover() {
                         </div>
 
                         <ChevronRight className="size-4 text-muted/60 group-hover:text-brand group-hover:translate-x-0.5 transition-all shrink-0 mt-1" />
+                        </button>
                       </div>
                     );
                   })
@@ -518,7 +529,13 @@ export function NotificacoesPopover() {
           </div>
 
           {/* Rodapé do Popover com atalhos */}
-          {permissaoNotif !== 'granted' && permissaoNotif !== 'unsupported' && (
+          {permissaoNotif === 'denied' && (
+            <div className="border-t border-line bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-300">
+              Notificações bloqueadas no navegador. Libere nas configurações do site (ícone de cadeado na barra de endereço) para receber alertas em segundo plano.
+            </div>
+          )}
+
+          {permissaoNotif === 'default' && (
             <div className="flex items-center justify-between gap-2 border-t border-line bg-brand/5 px-3 py-2 text-[11px]">
               <span className="text-muted">Receber alertas mesmo com o app fechado:</span>
               <button
@@ -528,6 +545,8 @@ export function NotificacoesPopover() {
                   setPermissaoNotif(p);
                   if (p === 'granted') {
                     toast('Notificações Web Push ativadas neste aparelho!');
+                  } else if (p === 'denied') {
+                    toast('Permissão bloqueada pelo navegador. Libere nas configurações do site.', 'error');
                   }
                 }}
                 className="shrink-0 rounded-lg bg-brand-solid px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-brand-solid-hover transition-colors cursor-pointer"

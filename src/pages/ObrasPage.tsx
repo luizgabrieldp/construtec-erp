@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Plus, Search, Building2, Eye, Calendar, HardHat, CheckCircle2, Clock, LayoutGrid, List, ArrowUpDown } from 'lucide-react';
-import { Button, Input, PageHeader, Card, Badge, Progress, Select } from '@/components/ui';
+import { Button, Input, PageHeader, Card, Badge, Progress, Select, SegmentedTabs } from '@/components/ui';
 import { StatCard } from '@/components/ui/StatCard';
 import { TableWatermark } from '@/components/brand/TableWatermark';
 import { useData } from '@/data/store';
@@ -195,21 +195,14 @@ export function ObrasPage() {
             />
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {['todos', 'andamento', 'planejamento', 'pausada', 'concluida'].map((st) => (
-              <button
-                key={st}
-                onClick={() => setFiltroStatus(st)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  filtroStatus === st
-                    ? 'bg-brand text-white shadow-sm'
-                    : 'bg-surface-2 text-muted hover:text-fg'
-                }`}
-              >
-                {st === 'todos' ? 'Todas' : LABEL_OBRA_STATUS[st as keyof typeof LABEL_OBRA_STATUS]}
-              </button>
-            ))}
-          </div>
+          <SegmentedTabs
+            value={filtroStatus}
+            onChange={setFiltroStatus}
+            items={['todos', 'andamento', 'planejamento', 'pausada', 'concluida'].map((st) => ({
+              id: st,
+              label: st === 'todos' ? 'Todas' : LABEL_OBRA_STATUS[st as keyof typeof LABEL_OBRA_STATUS],
+            }))}
+          />
         </div>
 
         {/* Linha Secundária: Ordenação e Alternador de Modo (Cards vs Lista) */}
@@ -229,7 +222,7 @@ export function ObrasPage() {
               <Select
                 value={criterioOrdenacao}
                 onChange={(e) => setCriterioOrdenacao(e.target.value as CriterioOrdenacao)}
-                className="text-xs py-1.5 pr-8"
+                className="sm:text-xs py-1.5"
               >
                 <option value="nome-asc">Nome (A-Z)</option>
                 <option value="nome-desc">Nome (Z-A)</option>
@@ -384,12 +377,11 @@ export function ObrasPage() {
         })}
       </div>
     ) : (
-      /* Modo Lista: Tabela limpa, compacta e responsiva com marca d'água oficial */
-      <div className="relative overflow-x-auto rounded-2xl border border-line bg-surface shadow-xs">
-        {/* Marca d'água oficial CONSTRUTEC com posicionamento inteligente Sticky Viewport */}
+      /* Modo Lista: Wrapper externo mantém marca d'água centralizada mesmo durante scroll horizontal mobile */
+      <div className="relative overflow-hidden rounded-2xl border border-line bg-surface shadow-xs">
         <TableWatermark size="lg" />
-
-        <table className="relative z-1 w-full text-left text-sm border-collapse min-w-[780px]">
+        <div className="relative z-1 overflow-x-auto">
+          <table className="w-full text-left text-sm border-collapse min-w-[780px]">
             <thead className="border-b border-line bg-surface-2/70 text-xs font-semibold uppercase tracking-wider text-muted">
               <tr>
                 <th className="px-4 py-3">Obra</th>
@@ -499,6 +491,7 @@ export function ObrasPage() {
             </tbody>
           </table>
         </div>
+      </div>
       )}
 
       {/* Modais */}

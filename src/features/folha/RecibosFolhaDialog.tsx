@@ -13,6 +13,7 @@ export interface DadosRecibo {
   funcionarioFuncao: string;
   funcionarioRegime: string;
   funcionarioTelefone?: string;
+  funcionarioPix?: string;
   tipo: 'semanal' | 'quinzenal' | 'mensal' | 'personalizado';
   inicio: string;
   fim: string;

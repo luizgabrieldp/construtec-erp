@@ -74,12 +74,15 @@ export function FechamentoFolhaLoteDialog({ open, onClose }: FechamentoFolhaLote
   const [modalRecibosAberto, setModalRecibosAberto] = useState(false);
   const [modalEmpreiteiroAberto, setModalEmpreiteiroAberto] = useState(false);
 
+  const periodoInvalido = Boolean(inicio && fim && inicio > fim);
+
   useEffect(() => {
     if (open) {
       setLoteProcessado(false);
       setResumoUltimoLote(null);
+      setSelecionados(new Set(data.funcionarios.filter((f) => f.ativo).map((f) => f.id)));
     }
-  }, [open]);
+  }, [open, data.funcionarios]);
 
   const aplicarQuinzena = (opcao: string) => {
     setQuinzenaOpcao(opcao);
@@ -210,46 +213,52 @@ export function FechamentoFolhaLoteDialog({ open, onClose }: FechamentoFolhaLote
   // Recibos formatados para pré-visualização e impressão profissional
   const recibosDoLote: DadosRecibo[] = useMemo(() => {
     if (resumoUltimoLote) {
-      return resumoUltimoLote.itens.map((it, idx) => ({
-        id: `lote_${idx}_${it.funcionario.id}`,
-        funcionarioNome: it.funcionario.nome,
-        funcionarioFuncao: LABEL_FUNCAO[it.funcionario.funcao],
-        funcionarioRegime: it.funcionario.regime,
-        funcionarioTelefone: it.funcionario.telefone,
-        tipo,
-        inicio,
-        fim,
-        diasTrabalhados: it.dias,
-        valorBase: it.total,
-        ajustes: [],
-        total: it.total,
-        obrasNomes: it.obrasNomes,
-        dataEmissao: new Date().toISOString().slice(0, 10),
-      }));
+      return resumoUltimoLote.itens
+        .filter((it) => it.total > 0)
+        .map((it, idx) => ({
+          id: `lote_${idx}_${it.funcionario.id}`,
+          funcionarioNome: it.funcionario.nome,
+          funcionarioFuncao: getLabelFuncao(it.funcionario.funcao),
+          funcionarioRegime: it.funcionario.regime,
+          funcionarioTelefone: it.funcionario.telefone,
+          funcionarioPix: it.funcionario.chavePix,
+          tipo,
+          inicio,
+          fim,
+          diasTrabalhados: it.dias,
+          valorBase: it.total,
+          ajustes: [],
+          total: it.total,
+          obrasNomes: it.obrasNomes,
+          dataEmissao: new Date().toISOString().slice(0, 10),
+        }));
     }
 
-    return resumoLote.itensSelecionados.map((it, idx) => {
-      const centros = it.resultado.distribuicao.length > 0
-        ? Array.from(new Set(it.resultado.distribuicao.map((d) => getNomeCentro(d.centroId))))
-        : [it.obraPrincipal.nome];
+    return resumoLote.itensSelecionados
+      .filter((it) => it.resultado.total > 0)
+      .map((it, idx) => {
+        const centros = it.resultado.distribuicao.length > 0
+          ? Array.from(new Set(it.resultado.distribuicao.map((d) => getNomeCentro(d.centroId))))
+          : [it.obraPrincipal.nome];
 
-      return {
-        id: `lote_${idx}_${it.funcionario.id}`,
-        funcionarioNome: it.funcionario.nome,
-        funcionarioFuncao: LABEL_FUNCAO[it.funcionario.funcao],
-        funcionarioRegime: it.funcionario.regime,
-        funcionarioTelefone: it.funcionario.telefone,
-        tipo,
-        inicio,
-        fim,
-        diasTrabalhados: it.resultado.diasTrabalhados,
-        valorBase: it.resultado.valorBase,
-        ajustes: [] as Array<{ descricao: string; valor: number }>,
-        total: it.resultado.total,
-        obrasNomes: centros,
-        dataEmissao: new Date().toISOString().slice(0, 10),
-      };
-    });
+        return {
+          id: `lote_${idx}_${it.funcionario.id}`,
+          funcionarioNome: it.funcionario.nome,
+          funcionarioFuncao: getLabelFuncao(it.funcionario.funcao),
+          funcionarioRegime: it.funcionario.regime,
+          funcionarioTelefone: it.funcionario.telefone,
+          funcionarioPix: it.funcionario.chavePix,
+          tipo,
+          inicio,
+          fim,
+          diasTrabalhados: it.resultado.diasTrabalhados,
+          valorBase: it.resultado.valorBase,
+          ajustes: [] as Array<{ descricao: string; valor: number }>,
+          total: it.resultado.total,
+          obrasNomes: centros,
+          dataEmissao: new Date().toISOString().slice(0, 10),
+        };
+      });
   }, [resumoUltimoLote, resumoLote.itensSelecionados, tipo, inicio, fim, data.obras]);
 
   // Ações de seleção
@@ -283,6 +292,10 @@ export function FechamentoFolhaLoteDialog({ open, onClose }: FechamentoFolhaLote
 
   // Processamento do fechamento em lote
   const processarLote = () => {
+    if (periodoInvalido) {
+      toast('A data inicial não pode ser maior que a data final do período.', 'error');
+      return;
+    }
     if (resumoLote.quantidade === 0) {
       toast('Selecione ao menos um colaborador com valor a receber.', 'error');
       return;
@@ -430,18 +443,26 @@ export function FechamentoFolhaLoteDialog({ open, onClose }: FechamentoFolhaLote
       'Telefone / Pix',
     ];
 
-    const linhas = itens.map((it) => [
-      sanitizeCsvCell(it.funcionario.nome),
-      sanitizeCsvCell(LABEL_FUNCAO[it.funcionario.funcao] || it.funcionario.funcao),
-      sanitizeCsvCell(it.funcionario.regime),
-      sanitizeCsvCell(it.obraNome),
-      sanitizeCsvCell(fmtDate(inicio)),
-      sanitizeCsvCell(fmtDate(fim)),
-      sanitizeCsvCell(it.dias.toString().replace('.', ',')),
-      sanitizeCsvCell(it.total.toFixed(2).replace('.', ',')),
-      sanitizeCsvCell(fmtDate(vencimento)),
-      sanitizeCsvCell(it.funcionario.telefone || '-'),
-    ]);
+    const linhas = itens.map((it) => {
+      const contato = [
+        it.funcionario.telefone || '',
+        it.funcionario.chavePix ? `Pix: ${it.funcionario.chavePix}` : '',
+      ]
+        .filter(Boolean)
+        .join(' / ');
+      return [
+        sanitizeCsvCell(it.funcionario.nome),
+        sanitizeCsvCell(getLabelFuncao(it.funcionario.funcao)),
+        sanitizeCsvCell(it.funcionario.regime),
+        sanitizeCsvCell(it.obraNome),
+        sanitizeCsvCell(fmtDate(inicio)),
+        sanitizeCsvCell(fmtDate(fim)),
+        sanitizeCsvCell(it.dias.toString().replace('.', ',')),
+        sanitizeCsvCell(it.total.toFixed(2).replace('.', ',')),
+        sanitizeCsvCell(fmtDate(vencimento)),
+        sanitizeCsvCell(contato || '-'),
+      ];
+    });
 
     const csvContent = '\uFEFF' + [headers.map((h) => sanitizeCsvCell(h)).join(';'), ...linhas.map((l) => l.join(';'))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -462,6 +483,7 @@ export function FechamentoFolhaLoteDialog({ open, onClose }: FechamentoFolhaLote
       <Dialog
       open={open}
       onClose={onClose}
+      closeOnBackdrop={false}
       title="Fechamento de Folha em Lote / Bloco"
       subtitle="Feche múltiplos profissionais de uma vez por obra ou função com geração de contas a pagar e exportação consolidada"
       wide
@@ -507,6 +529,11 @@ export function FechamentoFolhaLoteDialog({ open, onClose }: FechamentoFolhaLote
               <Input type="date" required value={vencimento} onChange={(e) => setVencimento(e.target.value)} />
             </Field>
           </div>
+          {periodoInvalido && (
+            <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-400">
+              A data inicial não pode ser maior que a data final do período. Ajuste as datas para calcular o lote corretamente.
+            </div>
+          )}
         </div>
 
         {/* PARTE 2: Filtros Rápidos por Obra, Cargo e Regime */}
@@ -695,11 +722,11 @@ export function FechamentoFolhaLoteDialog({ open, onClose }: FechamentoFolhaLote
               type="button"
               variant="secondary"
               onClick={() => setModalRecibosAberto(true)}
-              disabled={resumoLote.quantidade === 0}
+              disabled={recibosDoLote.length === 0 || periodoInvalido}
               icon={<Printer className="size-4 text-sky-400" />}
               title="Visualizar e imprimir recibos individuais de quitação"
             >
-              Imprimir Recibos Individuais ({resumoLote.quantidade})
+              Imprimir Recibos Individuais ({recibosDoLote.length})
             </Button>
 
             <Button
@@ -721,7 +748,7 @@ export function FechamentoFolhaLoteDialog({ open, onClose }: FechamentoFolhaLote
               type="button"
               variant="primary"
               onClick={processarLote}
-              disabled={resumoLote.quantidade === 0 || resumoLote.totalValor <= 0}
+              disabled={periodoInvalido || resumoLote.quantidade === 0 || resumoLote.totalValor <= 0}
               icon={<CheckCircle2 className="size-4" />}
             >
               Confirmar Fechamento em Lote ({fmtBRL(resumoLote.totalValor)})
@@ -731,7 +758,7 @@ export function FechamentoFolhaLoteDialog({ open, onClose }: FechamentoFolhaLote
 
         {/* FEEDBACK DE SUCESSO DO LOTE */}
         {loteProcessado && resumoUltimoLote && (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-300 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-700 dark:text-emerald-300 flex flex-wrap items-center justify-between gap-3">
             <div>
               <strong>Lote Processado com Sucesso!</strong> {resumoUltimoLote.totalColaboradores} colaboradores foram
               fechados somando {fmtBRL(resumoUltimoLote.valorTotal)}. As contas a pagar foram geradas com débito nas obras.

@@ -17,6 +17,7 @@ import {
   Bell,
   AlertCircle,
   Trash2,
+  Shield,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { Dialog } from '@/components/ui/Dialog';
@@ -78,6 +79,8 @@ export function PassoAPassoDialog({ versao, open, onClose, autoPrint = false }: 
         return <AlertCircle className="size-5 text-red-500" />;
       case 'Trash2':
         return <Trash2 className="size-5 text-red-500" />;
+      case 'Shield':
+        return <Shield className="size-5 text-brand" />;
       default:
         return <History className="size-5 text-brand" />;
     }
@@ -121,7 +124,7 @@ export function PassoAPassoDialog({ versao, open, onClose, autoPrint = false }: 
               <p className="text-xs text-gray-600">Documentação Oficial do Sistema • Guia Passo a Passo</p>
             </div>
             <div className="text-right">
-              <span className="inline-block rounded bg-orange-600 px-2.5 py-1 text-xs font-bold text-white">
+              <span className="inline-block rounded bg-brand-solid px-2.5 py-1 text-xs font-bold text-white">
                 {versao.versao}
               </span>
               <p className="text-[10px] text-gray-500 mt-1">{versao.dataPublicacao}</p>
@@ -196,7 +199,7 @@ export function PassoAPassoDialog({ versao, open, onClose, autoPrint = false }: 
               >
                 <div className="flex items-start gap-3 sm:gap-4">
                   {/* Badge do Número do Passo */}
-                  <div className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-xl bg-brand text-white font-bold text-sm shadow-sm shadow-brand/30 print:bg-orange-600">
+                  <div className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-xl bg-brand-solid text-white font-bold text-sm shadow-sm shadow-brand/30 print:bg-orange-600">
                     {passo.passo}
                   </div>
 

@@ -15,7 +15,7 @@ import {
   User,
   Users,
 } from 'lucide-react';
-import { PageHeader, Card, Badge, Button, Input, Select } from '@/components/ui';
+import { PageHeader, Card, Badge, Button, Input, SegmentedTabs, Select } from '@/components/ui';
 import { Dialog } from '@/components/ui/Dialog';
 import { StatCard } from '@/components/ui/StatCard';
 import { toast } from '@/components/ui/Toast';
@@ -73,9 +73,14 @@ export function TarefasPage() {
     return map;
   }, [data.obras]);
 
+  const tarefasVisiveis = useMemo(
+    () => data.tarefas.filter((t) => isTarefaRelevanteParaUsuario(t, usuarioAtual)),
+    [data.tarefas, usuarioAtual],
+  );
+
   // Contadores para os stat cards e abas
   const metricas = useMemo(() => {
-    let total = data.tarefas.length;
+    const total = tarefasVisiveis.length;
     let pendentesHoje = 0;
     let concluidasHoje = 0;
     let totalHoje = 0;
@@ -85,7 +90,7 @@ export function TarefasPage() {
     let concluidas = 0;
     let atrasadas = 0;
 
-    data.tarefas.forEach((t) => {
+    tarefasVisiveis.forEach((t) => {
       if (t.data === hoje) {
         totalHoje += 1;
         if (t.concluida) concluidasHoje += 1;
@@ -114,11 +119,11 @@ export function TarefasPage() {
       concluidas,
       atrasadas,
     };
-  }, [data.tarefas, hoje, semanaInicio, semanaFim]);
+  }, [tarefasVisiveis, hoje, semanaInicio, semanaFim]);
 
   // Filtragem e ordenação
   const tarefasFiltradas = useMemo(() => {
-    return data.tarefas
+    return tarefasVisiveis
       .filter((t) => {
         // Filtro por aba
         if (abaAtiva === 'hoje') {
@@ -169,7 +174,7 @@ export function TarefasPage() {
         const pB = pesoPrio[b.prioridade || 'media'];
         return pB - pA;
       });
-  }, [data.tarefas, abaAtiva, filtroObra, filtroPrioridade, busca, hoje, semanaInicio, semanaFim, obrasMap]);
+  }, [tarefasVisiveis, abaAtiva, filtroObra, filtroPrioridade, busca, hoje, semanaInicio, semanaFim, obrasMap]);
 
   const atrasadasVisiveis = useMemo(() => {
     return tarefasFiltradas.filter((t) => !t.concluida && t.data < hoje).length;
@@ -254,29 +259,29 @@ export function TarefasPage() {
         <StatCard
           label="Hoje"
           value={`${metricas.concluidasHoje}/${metricas.totalHoje}`}
-          icon={<Calendar className="size-4 sm:size-5 text-brand" />}
+          icon={<Calendar className="size-4 sm:size-5" />}
           tone="brand"
           hint={metricas.pendentesHoje === 0 ? 'Tudo em dia' : `${metricas.pendentesHoje} pendente(s)`}
         />
         <StatCard
           label="Semana"
           value={`${metricas.concluidasSemana}/${metricas.totalSemana}`}
-          icon={<Clock className="size-4 sm:size-5 text-amber-500" />}
+          icon={<Clock className="size-4 sm:size-5" />}
           tone="amber"
           hint={metricas.pendentesSemana === 0 ? 'Semana concluída' : `${metricas.pendentesSemana} pendente(s)`}
         />
         <StatCard
           label="Atrasadas"
           value={metricas.atrasadas}
-          icon={<AlertCircle className="size-4 sm:size-5 text-red-500" />}
-          tone="red"
+          icon={<AlertCircle className="size-4 sm:size-5" />}
+          tone={metricas.atrasadas > 0 ? 'red' : 'green'}
           hint={metricas.atrasadas === 0 ? 'Zero atrasos' : 'Ação imediata'}
         />
         <StatCard
           label="Total"
           value={metricas.total}
-          icon={<CheckSquare className="size-4 sm:size-5 text-sky-500" />}
-          tone="blue"
+          icon={<CheckSquare className="size-4 sm:size-5" />}
+          tone="neutral"
           hint={`${metricas.concluidas} concluída(s)`}
         />
       </div>
@@ -285,37 +290,17 @@ export function TarefasPage() {
       <Card className="mt-6 p-4">
         <div className="flex flex-col gap-4">
           {/* Abas Superiores */}
-          <div className="flex flex-wrap items-center gap-2 border-b border-line pb-3">
-            {[
+          <SegmentedTabs<FiltroAba>
+            value={abaAtiva}
+            onChange={setAbaAtiva}
+            items={[
               { id: 'todas', label: 'Todas as Tarefas', count: metricas.total },
               { id: 'hoje', label: 'Hoje / Urgentes', count: metricas.pendentesHoje + metricas.atrasadas },
               { id: 'semana', label: 'Esta Semana', count: metricas.pendentesSemana },
               { id: 'pendentes', label: 'Apenas Pendentes', count: metricas.total - metricas.concluidas },
               { id: 'concluidas', label: 'Concluídas', count: metricas.concluidas },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setAbaAtiva(tab.id as FiltroAba)}
-                className={cn(
-                  'flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
-                  abaAtiva === tab.id
-                    ? 'bg-brand text-white shadow-sm shadow-brand/20'
-                    : 'bg-surface-2 text-muted hover:text-fg hover:border-brand/40 border border-transparent',
-                )}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={cn(
-                    'rounded-full px-1.5 py-0.5 text-[10px]',
-                    abaAtiva === tab.id ? 'bg-white/20 text-white' : 'bg-surface text-muted',
-                  )}
-                >
-                  {tab.count}
-                </span>
-              </button>
-            ))}
-          </div>
+            ]}
+          />
 
           {/* Filtros em Linha: Busca + Obra + Prioridade */}
           <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
@@ -492,12 +477,12 @@ export function TarefasPage() {
                           {t.diaInteiro ? (
                             <>
                               <Sun className="size-3 text-amber-500" />
-                              <span>Dia todo (Aviso 08:00)</span>
+                              <span>Dia todo (Aviso 07:30)</span>
                             </>
                           ) : (
                             <>
                               <Clock className="size-3 text-brand" />
-                              <span>{t.horario || '08:00'}</span>
+                              <span>{t.horario || '07:30'}</span>
                             </>
                           )}
                         </span>

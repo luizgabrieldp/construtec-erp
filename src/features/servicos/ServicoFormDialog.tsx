@@ -347,6 +347,7 @@ export function ServicoFormDialog({
       title={servicoParaEditar ? 'Editar Serviço / Empreitada' : 'Novo Serviço por Empreitada'}
       subtitle="Contratação de terceirizados por valor fechado, prazo e parcelamento de pagamento"
       wide
+      closeOnBackdrop={false}
     >
       <form onSubmit={salvar} className="space-y-6">
         {/* Dados da Obra e Prestador */}
@@ -445,8 +446,8 @@ export function ServicoFormDialog({
               <button
                 type="button"
                 onClick={() => mudarModoPagamento('unica')}
-                className={`rounded px-3 py-1 font-medium transition-colors ${
-                  modoPagamento === 'unica' ? 'bg-brand text-white font-semibold' : 'text-muted'
+                className={`rounded px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                  modoPagamento === 'unica' ? 'bg-brand-solid text-white font-semibold' : 'text-muted hover:text-fg'
                 }`}
               >
                 Parcela Única
@@ -454,8 +455,8 @@ export function ServicoFormDialog({
               <button
                 type="button"
                 onClick={() => mudarModoPagamento('etapas')}
-                className={`rounded px-3 py-1 font-medium transition-colors ${
-                  modoPagamento === 'etapas' ? 'bg-brand text-white font-semibold' : 'text-muted'
+                className={`rounded px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                  modoPagamento === 'etapas' ? 'bg-brand-solid text-white font-semibold' : 'text-muted hover:text-fg'
                 }`}
               >
                 Parcelado / Por Etapas
@@ -467,8 +468,8 @@ export function ServicoFormDialog({
             {etapas.map((etp) => {
               const isPaga = paidEtapaIds.has(etp.id);
               return (
-                <div key={etp.id} className="grid grid-cols-12 gap-2 items-center bg-surface p-2.5 rounded-xl border border-line text-xs">
-                  <div className="col-span-5">
+                <div key={etp.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-surface p-2.5 rounded-xl border border-line text-xs">
+                  <div className="sm:col-span-5">
                     <Input
                       placeholder="Descrição da etapa (ex: Entrada 30%)"
                       value={etp.descricao}
@@ -476,7 +477,7 @@ export function ServicoFormDialog({
                       required
                     />
                   </div>
-                  <div className="col-span-3">
+                  <div className="sm:col-span-3">
                     <Input
                       type="text"
                       placeholder="Valor R$"
@@ -487,7 +488,7 @@ export function ServicoFormDialog({
                       required
                     />
                   </div>
-                  <div className="col-span-3">
+                  <div className="sm:col-span-3">
                     <Input
                       type="date"
                       value={etp.vencimento}
@@ -497,7 +498,7 @@ export function ServicoFormDialog({
                       required
                     />
                   </div>
-                  <div className="col-span-1 text-right">
+                  <div className="sm:col-span-1 flex justify-end">
                     {isPaga ? (
                       <span className="inline-block rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-500">
                         Paga

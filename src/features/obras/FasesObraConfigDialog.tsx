@@ -219,7 +219,7 @@ export function FasesObraConfigDialog({ open, onClose, obra }: FasesObraConfigDi
             value={novaFaseNome}
             onChange={(e) => setNovaFaseNome(e.target.value)}
             placeholder="Nova etapa (ex: Vistoria Final, Pintura...)"
-            className="flex-1 text-xs"
+            className="flex-1 text-base sm:text-sm"
           />
           <Button
             type="submit"

@@ -4,11 +4,10 @@ import { Badge, Card, Progress, Button } from '@/components/ui';
 import { useData } from '@/data/store';
 import { useResumo, useIsAdmin } from '@/hooks';
 import type { Obra, ServicoEmpreitada } from '@/domain/types';
-import { LABEL_OBRA_STATUS, LABEL_UNIDADE, LABEL_STATUS_SERVICO } from '@/domain/labels';
+import { getLabelFuncao, LABEL_OBRA_STATUS, LABEL_STATUS_SERVICO } from '@/domain/labels';
 import { fmtBRL, fmtDate, fmtPct } from '@/lib/format';
 import { diffDays } from '@/lib/dates';
-import { HardHat, Package, Calendar, Briefcase, Plus, Trash2, Edit2 } from 'lucide-react';
-import { processarEstoque } from '@/domain/selectors';
+import { HardHat, Calendar, Briefcase, Plus, Trash2, Edit2 } from 'lucide-react';
 import { ServicoFormDialog } from '@/features/servicos/ServicoFormDialog';
 import { DetalhesServicoDialog } from '@/features/servicos/DetalhesServicoDialog';
 import { FaseObraStepper } from './FaseObraStepper';
@@ -37,20 +36,6 @@ export function ObraDetalhesDialog({ obra, onClose, onEditar }: ObraDetalhesDial
     : null;
   const ro = r.porObra[obraAtual.id];
   const outrosCustos = (ro?.porGrupo?.locacao || 0) + (ro?.porGrupo?.outros || 0);
-  const { estoque } = processarEstoque(data, r.hoje);
-  const estoqueObra = estoque[obraAtual.id] || {};
-
-  // Materiais alocados nesta obra com saldo em estoque
-  const materiaisComSaldo = data.materiais
-    .map((m) => {
-      const s = estoqueObra[m.id];
-      return {
-        material: m,
-        quantidade: s?.quantidade || 0,
-        valor: s?.valor || 0,
-      };
-    })
-    .filter((item) => item.quantidade > 0);
 
   // Serviços e empreitadas vinculados a esta obra
   const servicosObra = (data.servicos || []).filter((s) => s.obraId === obraAtual.id);
@@ -130,11 +115,7 @@ export function ObraDetalhesDialog({ obra, onClose, onEditar }: ObraDetalhesDial
               </div>
               <Progress value={ro?.consumoPct || 0} className="mb-4" />
 
-              <div className={`grid gap-2 border-t border-line pt-3 text-center text-xs ${outrosCustos > 0 ? 'grid-cols-4' : 'grid-cols-3'}`}>
-                <div>
-                  <span className="text-muted">Materiais</span>
-                  <div className="font-semibold text-brand tabular-nums">{fmtBRL(ro?.porGrupo?.materiais || 0)}</div>
-                </div>
+              <div className={`grid gap-2 border-t border-line pt-3 text-center text-xs ${outrosCustos > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
                 <div>
                   <span className="text-muted">Mão de Obra</span>
                   <div className="font-semibold text-sky-500 tabular-nums">{fmtBRL(ro?.porGrupo?.mao_de_obra || 0)}</div>
@@ -152,32 +133,6 @@ export function ObraDetalhesDialog({ obra, onClose, onEditar }: ObraDetalhesDial
               </div>
             </Card>
           )}
-
-          {/* Materiais em Estoque na Obra */}
-          <div className="rounded-xl border border-line p-4">
-            <div className="flex items-center gap-2 mb-3 font-semibold text-sm">
-              <Package className="size-4 text-brand" />
-              Materiais Alocados / Saldo Atual
-            </div>
-            {materiaisComSaldo.length === 0 ? (
-              <p className="text-xs text-muted italic">Nenhum material com saldo remanescente nesta obra.</p>
-            ) : (
-              <ul className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                {materiaisComSaldo.map(({ material, quantidade, valor }) => (
-                  <li key={material.id} className="flex justify-between items-center text-xs border-b border-line/60 pb-1.5">
-                    <div>
-                      <span className="font-medium text-fg">{material.nome}</span>
-                      <span className="text-muted ml-1.5">({LABEL_UNIDADE[material.unidade]})</span>
-                    </div>
-                    <div className="text-right">
-                      <span className="font-bold tabular-nums">{quantidade}</span>
-                      {isAdmin && <div className="text-[11px] text-muted tabular-nums">{fmtBRL(valor)}</div>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
 
           {/* Serviços e Empreitadas Contratados */}
           <div className="rounded-xl border border-line p-4">
@@ -262,7 +217,7 @@ export function ObraDetalhesDialog({ obra, onClose, onEditar }: ObraDetalhesDial
               {operariosObra.map((op) => (
                 <span key={op.id} className="inline-flex items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 py-1 text-xs">
                   <span className="font-medium text-fg">{op.apelido?.trim() ? `${op.apelido.trim()} (${op.nome})` : op.nome}</span>
-                  <span className="text-[10px] text-muted uppercase">({op.funcao})</span>
+                  <span className="text-[10px] text-muted">({getLabelFuncao(op.funcao)})</span>
                 </span>
               ))}
             </div>

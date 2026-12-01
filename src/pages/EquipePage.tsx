@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { HardHat, Plus, Search, UserCheck, Users, UserX, Edit } from 'lucide-react';
 import { Badge, Button, Card, CardHeader, Input, PageHeader, Select } from '@/components/ui';
+import { toast } from '@/components/ui/Toast';
 import { StatCard } from '@/components/ui/StatCard';
 import { WhatsAppBadge } from '@/components/brand/WhatsAppIcon';
 import { TableWatermark } from '@/components/brand/TableWatermark';
@@ -157,10 +158,36 @@ export function EquipePage() {
 
   const alternarStatusFuncionario = (f: Funcionario) => {
     if (!isAdmin) return;
-    mutate((d) => {
-      const item = d.funcionarios.find((x) => x.id === f.id);
-      if (item) item.ativo = !item.ativo;
-    });
+    const novoStatus = !f.ativo;
+    mutate(
+      (d) => {
+        const item = d.funcionarios.find((x) => x.id === f.id);
+        if (item) item.ativo = novoStatus;
+      },
+      {
+        acao: 'Equipe',
+        descricao: `${novoStatus ? 'Reativou' : 'Desativou'} colaborador "${f.nome}"`,
+      },
+    );
+    toast(
+      `Colaborador "${f.apelido?.trim() || f.nome}" ${novoStatus ? 'reativado' : 'desativado'}.`,
+      'info',
+      {
+        label: 'Desfazer',
+        onClick: () => {
+          mutate(
+            (d) => {
+              const item = d.funcionarios.find((x) => x.id === f.id);
+              if (item) item.ativo = !novoStatus;
+            },
+            {
+              acao: 'Equipe',
+              descricao: `Desfez alteração de status de "${f.nome}"`,
+            },
+          );
+        },
+      },
+    );
   };
 
   return (
@@ -182,28 +209,29 @@ export function EquipePage() {
         <StatCard
           label="Equipe Ativa"
           value={ativos.length}
+          tone="brand"
           icon={<Users className="size-4 sm:size-5" />}
           hint={`${totalMensalistas} mens. · ${totalDiaristas} diar.`}
         />
         <StatCard
           label="Em Campo"
           value={presentesHoje}
-          icon={<UserCheck className="size-4 sm:size-5 text-emerald-500" />}
+          icon={<UserCheck className="size-4 sm:size-5" />}
           tone="green"
           hint="Presentes hoje"
         />
         <StatCard
           label="Faltas Hoje"
           value={faltasHoje}
-          icon={<UserX className="size-4 sm:size-5 text-red-500" />}
-          tone={faltasHoje > 0 ? 'red' : undefined}
-          hint="Ausências no dia"
+          icon={<UserX className="size-4 sm:size-5" />}
+          tone={faltasHoje > 0 ? 'red' : 'green'}
+          hint={faltasHoje === 0 ? 'Sem ausências hoje' : 'Ausências no dia'}
         />
         <StatCard
           label="Regime"
           value={totalDiaristas >= totalMensalistas ? 'Diária' : 'Mensal'}
-          icon={<HardHat className="size-4 sm:size-5 text-amber-500" />}
-          tone="amber"
+          icon={<HardHat className="size-4 sm:size-5" />}
+          tone="neutral"
           hint={`${totalDiaristasSemanais} sem. · ${totalDiaristasQuinzenais} quinz.`}
         />
       </div>
@@ -260,12 +288,105 @@ export function EquipePage() {
             </div>
           </div>
 
-          {/* Tabela de Colaboradores */}
-          <div className="overflow-x-auto">
+          {/* Cards Mobile (sem rolagem horizontal) */}
+          <div className="space-y-3 md:hidden">
+            {funcionariosOrdenados.map((f) => {
+              const obraPadrao = data.obras.find((o) => o.id === f.obraPadraoId);
+              const empreiteiroResp = f.empreiteiroId ? data.funcionarios.find((x) => x.id === f.empreiteiroId) : null;
+              return (
+                <div key={f.id} className="rounded-xl border border-line bg-surface-2/40 p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-fg text-sm truncate">
+                          {f.apelido?.trim() || f.nome}
+                        </span>
+                        <Badge tone="blue">{getLabelFuncao(f.funcao)}</Badge>
+                      </div>
+                      {f.apelido?.trim() && <div className="text-xs text-muted truncate">{f.nome}</div>}
+                    </div>
+                    <Badge tone={f.ativo ? 'green' : 'neutral'}>{f.ativo ? 'Ativo' : 'Inativo'}</Badge>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                    {isAdmin ? (
+                      <span className="font-semibold text-fg tabular-nums">
+                        {f.regime === 'mensalista' ? `${fmtBRL(f.salario)} /mês` : `${fmtBRL(f.diaria)} /dia`}
+                      </span>
+                    ) : (
+                      <span>
+                        {f.regime === 'mensalista'
+                          ? 'Mensalista'
+                          : f.regime === 'diarista_quinzenal'
+                          ? 'Diarista Quinzenal'
+                          : 'Diarista Semanal'}
+                      </span>
+                    )}
+                    {obraPadrao && (
+                      <span className="inline-flex items-center gap-1">
+                        <span className="size-2 rounded-full" style={{ background: obraPadrao.cor }} />
+                        <span>{obraPadrao.nome}</span>
+                      </span>
+                    )}
+                    {empreiteiroResp && (
+                      <span className="text-brand font-medium">
+                        Empreiteiro: {empreiteiroResp.apelido?.trim() || empreiteiroResp.nome}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line/60">
+                    <WhatsAppBadge telefone={f.telefone} />
+                    {isAdmin && (
+                      <div className="flex items-center gap-2 ml-auto">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={<Edit className="size-3.5" />}
+                          onClick={() => setFuncionarioEditar(f)}
+                        >
+                          Editar
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className={
+                            f.ativo
+                              ? 'text-amber-600 dark:text-amber-400 hover:bg-amber-500/10'
+                              : 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10'
+                          }
+                          onClick={() => alternarStatusFuncionario(f)}
+                        >
+                          {f.ativo ? 'Desativar' : 'Reativar'}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            {funcionariosFiltrados.length === 0 && (
+              <div className="py-8 text-center text-sm text-muted">
+                Nenhum colaborador encontrado com os filtros selecionados.
+              </div>
+            )}
+          </div>
+
+          {/* Tabela Desktop */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-line text-xs font-semibold uppercase tracking-wider text-muted">
-                  <th className="pb-3 select-none">
+                  <th
+                    className="pb-3 select-none"
+                    aria-sort={
+                      colunaOrdenacao === 'colaborador'
+                        ? direcaoOrdenacao === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                  >
                     <button
                       type="button"
                       onClick={() => alternarOrdenacao('colaborador')}
@@ -291,7 +412,16 @@ export function EquipePage() {
                     </button>
                   </th>
 
-                  <th className="pb-3 select-none">
+                  <th
+                    className="pb-3 select-none"
+                    aria-sort={
+                      colunaOrdenacao === 'funcao'
+                        ? direcaoOrdenacao === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                  >
                     <button
                       type="button"
                       onClick={() => alternarOrdenacao('funcao')}
@@ -317,7 +447,16 @@ export function EquipePage() {
                     </button>
                   </th>
 
-                  <th className="pb-3 select-none">
+                  <th
+                    className="pb-3 select-none"
+                    aria-sort={
+                      colunaOrdenacao === 'remuneracao'
+                        ? direcaoOrdenacao === 'desc'
+                          ? 'descending'
+                          : 'ascending'
+                        : 'none'
+                    }
+                  >
                     {isAdmin ? (
                       <button
                         type="button"
@@ -347,7 +486,16 @@ export function EquipePage() {
                     )}
                   </th>
 
-                  <th className="pb-3 select-none">
+                  <th
+                    className="pb-3 select-none"
+                    aria-sort={
+                      colunaOrdenacao === 'obra'
+                        ? direcaoOrdenacao === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                  >
                     <button
                       type="button"
                       onClick={() => alternarOrdenacao('obra')}
@@ -373,7 +521,16 @@ export function EquipePage() {
                     </button>
                   </th>
 
-                  <th className="pb-3 select-none">
+                  <th
+                    className="pb-3 select-none"
+                    aria-sort={
+                      colunaOrdenacao === 'status'
+                        ? direcaoOrdenacao === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                  >
                     <button
                       type="button"
                       onClick={() => alternarOrdenacao('status')}
@@ -503,7 +660,11 @@ export function EquipePage() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              className={f.ativo ? 'text-amber-500 hover:text-amber-600 hover:bg-amber-500/10' : 'text-emerald-500 hover:text-emerald-600 hover:bg-emerald-500/10'}
+                              className={
+                                f.ativo
+                                  ? 'text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 hover:bg-amber-500/10'
+                                  : 'text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 hover:bg-emerald-500/10'
+                              }
                               onClick={() => alternarStatusFuncionario(f)}
                             >
                               {f.ativo ? 'Desativar' : 'Reativar'}

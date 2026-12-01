@@ -127,6 +127,8 @@ body.cx-dialog-open #root * {
 
 dialog.cx-dialog {
   pointer-events: auto !important;
+  user-select: text !important;
+  -webkit-user-select: text !important;
   position: fixed;
   inset: 0;
   margin: auto;
@@ -141,6 +143,25 @@ dialog.cx-dialog {
   box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.5);
   overscroll-behavior: contain;
   touch-action: pan-y;
+  opacity: 0;
+  transform: scale(0.97) translateY(6px);
+  transition:
+    opacity 160ms ease-out,
+    transform 160ms ease-out,
+    display 160ms allow-discrete,
+    overlay 160ms allow-discrete;
+}
+
+dialog.cx-dialog[open] {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+
+@starting-style {
+  dialog.cx-dialog[open] {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
 }
 
 dialog.cx-dialog.cx-dialog-wide {
@@ -163,6 +184,40 @@ dialog.cx-dialog::backdrop {
   -webkit-backdrop-filter: blur(4px);
   touch-action: none;
   overscroll-behavior: contain;
+  opacity: 0;
+  transition:
+    opacity 160ms ease-out,
+    display 160ms allow-discrete,
+    overlay 160ms allow-discrete;
+}
+
+dialog.cx-dialog[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.cx-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.cx-dialog,
+  dialog.cx-dialog::backdrop {
+    transition: none;
+    transform: none;
+  }
+}
+
+.cx-toaster-popover {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  width: 100%;
+  max-width: 100%;
+  overflow: visible;
 }
 
 .cx-dialog-scroll {

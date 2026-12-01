@@ -1,16 +1,16 @@
 import { create } from 'zustand';
 
-/** Ações rápidas globais (abertas pela bottom bar, atalhos ou botões). */
+/** Ações rápidas globais (menu mobile e confirmação de logout). */
 interface QuickState {
-  despesa: boolean;
   menu: boolean;
-  open: (k: 'despesa' | 'menu') => void;
-  close: (k: 'despesa' | 'menu') => void;
+  logout: boolean;
+  open: (k: 'menu' | 'logout') => void;
+  close: (k: 'menu' | 'logout') => void;
 }
 
 export const useQuick = create<QuickState>()((set) => ({
-  despesa: false,
   menu: false,
+  logout: false,
   open: (k) => set({ [k]: true } as Partial<QuickState>),
   close: (k) => set({ [k]: false } as Partial<QuickState>),
 }));

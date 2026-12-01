@@ -4,7 +4,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui';
 import { toast } from '@/components/ui/Toast';
 import { useErp, useData } from '@/data/store';
-import type { Obra } from '@/domain/types';
+import { SEDE, type Obra } from '@/domain/types';
 
 interface ConfirmarExclusaoObraDialogProps {
   open: boolean;
@@ -73,6 +73,26 @@ export function ConfirmarExclusaoObraDialog({
             if (t.obraId === obra.id) {
               delete t.obraId;
             }
+          }
+        }
+
+        // Remove serviços / empreitadas órfãos vinculados à obra excluída
+        if (Array.isArray(d.servicos)) {
+          d.servicos = d.servicos.filter((s) => s.obraId !== obra.id);
+        }
+
+        // Limpa ou remove apontamentos vinculados exclusivamente à obra excluída
+        for (const [chave, ap] of Object.entries(d.apontamentos)) {
+          if (ap.centroIds && ap.centroIds.length > 0) {
+            const filtrados = ap.centroIds.filter((cid) => cid !== obra.id);
+            if (filtrados.length === 0) {
+              delete d.apontamentos[chave];
+            } else if (filtrados.length !== ap.centroIds.length) {
+              ap.centroIds = filtrados;
+              ap.centroId = filtrados[0] ?? SEDE;
+            }
+          } else if (ap.centroId === obra.id) {
+            delete d.apontamentos[chave];
           }
         }
       },

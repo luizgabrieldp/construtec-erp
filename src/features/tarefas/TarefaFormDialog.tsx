@@ -192,6 +192,7 @@ export function TarefaFormDialog({
     <Dialog
       open={open}
       onClose={onClose}
+      closeOnBackdrop={false}
       title={tarefaParaEditar ? 'Editar Tarefa' : 'Nova Tarefa / Lembrete'}
       subtitle="Defina horário específico ou dia inteiro (aviso às 07:30), e regras de recorrência"
     >
@@ -212,7 +213,7 @@ export function TarefaFormDialog({
             placeholder="Anotações adicionais, itens a conferir, números de contato..."
             value={observacoes}
             onChange={(e) => setObservacoes(e.target.value)}
-            className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg placeholder:text-muted focus:border-brand focus:outline-none"
+            className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-base sm:text-sm text-fg placeholder:text-muted focus:border-brand focus:outline-none"
           />
         </Field>
 
@@ -226,7 +227,7 @@ export function TarefaFormDialog({
             />
           </Field>
 
-          <Field label="Horário do aviso">
+          <Field as="div" label="Horário do aviso">
             <div className="flex flex-wrap items-center gap-2.5 min-h-10">
               <label className="flex items-center gap-2 text-xs font-medium text-fg cursor-pointer select-none">
                 <input
@@ -246,7 +247,7 @@ export function TarefaFormDialog({
                   required
                   value={horario}
                   onChange={(e) => setHorario(e.target.value)}
-                  className="w-28 sm:w-32 h-10 text-xs"
+                  className="w-32 sm:w-36 h-10 text-base sm:text-sm"
                 />
               )}
             </div>

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button, Field, Input, Select, Badge } from '@/components/ui';
@@ -71,6 +71,18 @@ export function ReciboEmpreiteiroDialog({
   const [inicio, setInicio] = useState(inicioPadrao || `${hoje.slice(0, 7)}-01`);
   const [fim, setFim] = useState(fimPadrao || `${hoje.slice(0, 7)}-15`);
   const [imprimindo, setImprimindo] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (empreiteiroIdPadrao) {
+      setEmpreiteiroId(empreiteiroIdPadrao);
+    } else if (empreiteiros[0]?.id && !empreiteiros.some((e) => e.id === empreiteiroId)) {
+      setEmpreiteiroId(empreiteiros[0].id);
+    }
+    setTipo(tipoPadrao);
+    if (inicioPadrao) setInicio(inicioPadrao);
+    if (fimPadrao) setFim(fimPadrao);
+  }, [open, empreiteiroIdPadrao, inicioPadrao, fimPadrao, tipoPadrao, empreiteiros, empreiteiroId]);
 
   const aplicarTipoPeriodo = (novoTipo: 'semanal' | 'quinzenal' | 'mensal' | 'personalizado') => {
     setTipo(novoTipo);
@@ -306,7 +318,7 @@ export function ReciboEmpreiteiroDialog({
                     <th className="p-2.5">Colaborador / Operário</th>
                     <th className="p-2.5">Função</th>
                     <th className="p-2.5 text-center">Dias Trabalhados</th>
-                    <th className="p-2.5 text-right">Diária Base</th>
+                    <th className="p-2.5 text-right">Diária / Base (R$)</th>
                     <th className="p-2.5 text-right">Valor Individual</th>
                   </tr>
                 </thead>

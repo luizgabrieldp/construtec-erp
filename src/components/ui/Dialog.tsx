@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -11,6 +11,8 @@ interface DialogProps {
   footer?: ReactNode;
   wide?: boolean;
   className?: string;
+  /** Se false, bloqueia fechamento ao clicar fora do modal (previne perda acidental em formulários) */
+  closeOnBackdrop?: boolean;
 }
 
 const suportaClosedBy = typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype;
@@ -48,14 +50,24 @@ export function releaseScrollLock() {
 
 /**
  * Modal sobre <dialog> nativo com:
- * - Top layer e Esc nativos
+ * - Top layer e Esc nativos + ID acessível único via useId()
  * - Centralização simétrica no mobile, tablet e desktop
- * - Trava de rolagem corporal absoluta (scroll lock) e isolamento estrito de touchmove
- * - Contenção de overscroll no container de rolagem flexível
+ * - Suporte a modais empilhados (scroll preservado via .cx-dialog-scroll)
  */
-export function Dialog({ open, onClose, title, subtitle, children, footer, wide, className }: DialogProps) {
+export function Dialog({
+  open,
+  onClose,
+  title,
+  subtitle,
+  children,
+  footer,
+  wide,
+  className,
+  closeOnBackdrop = true,
+}: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const el = ref.current;
@@ -64,16 +76,19 @@ export function Dialog({ open, onClose, title, subtitle, children, footer, wide,
     if (!open && el.open) el.close();
   }, [open]);
 
-  // Trava de rolagem corporal e cancelamento de touchmove fora do conteúdo rolável do diálogo
+  // Trava de rolagem corporal e preservação de toque em qualquer .cx-dialog-scroll (inclui modais empilhados)
   useEffect(() => {
     if (!open) return;
 
     acquireScrollLock();
 
     const onTouchMove = (e: TouchEvent) => {
+      const targetEl = e.target instanceof Element ? e.target : null;
+      const insideAnyDialogScroll = Boolean(targetEl?.closest('.cx-dialog-scroll'));
       const contentEl = contentRef.current;
-      // Se o toque ocorreu fora do container interno rolável (no backdrop, bordas, cabeçalho ou rodapé)
-      if (!contentEl || !contentEl.contains(e.target as Node)) {
+      const insideSelf = Boolean(contentEl && e.target instanceof Node && contentEl.contains(e.target));
+
+      if (!insideAnyDialogScroll && !insideSelf) {
         if (e.cancelable) {
           e.preventDefault();
         }
@@ -94,7 +109,7 @@ export function Dialog({ open, onClose, title, subtitle, children, footer, wide,
     const onCloseEvt = () => onClose();
     el.addEventListener('close', onCloseEvt);
     const onClick = (e: MouseEvent) => {
-      if (suportaClosedBy || e.target !== el) return;
+      if (!closeOnBackdrop || suportaClosedBy || e.target !== el) return;
       const r = el.getBoundingClientRect();
       const dentro = r.top <= e.clientY && e.clientY <= r.bottom && r.left <= e.clientX && e.clientX <= r.right;
       if (!dentro) el.close();
@@ -104,15 +119,14 @@ export function Dialog({ open, onClose, title, subtitle, children, footer, wide,
       el.removeEventListener('close', onCloseEvt);
       el.removeEventListener('click', onClick);
     };
-  }, [onClose]);
+  }, [onClose, closeOnBackdrop]);
 
-  const titleId = `dlg-${title.replace(/\W+/g, '-')}`;
   return (
     <dialog
       ref={ref}
       className={cn('cx-dialog', wide && 'cx-dialog-wide', className)}
       aria-labelledby={titleId}
-      {...({ closedby: 'any' } as Record<string, string>)}
+      {...({ closedby: closeOnBackdrop ? 'any' : 'closerequest' } as Record<string, string>)}
     >
       {open && (
         <div className="flex max-h-[inherit] flex-col">

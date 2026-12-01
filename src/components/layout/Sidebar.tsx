@@ -4,7 +4,7 @@ import { Logo } from '@/components/brand/Logo';
 import { NAV_GROUPS, navDoPerfil, type NavItem } from '@/app/nav';
 import { UserInfoCard } from './Switchers';
 import { useUi } from '@/data/ui';
-import { useAuth } from '@/data/auth';
+import { useQuick } from './quick';
 import { usePerfil } from '@/hooks';
 import { cn } from '@/lib/utils';
 
@@ -71,7 +71,7 @@ export function NavList({ collapsed = false, onNavigate }: { collapsed?: boolean
 export function Sidebar() {
   const collapsed = useUi((s) => s.sidebarCollapsed);
   const toggle = useUi((s) => s.toggleSidebar);
-  const logout = useAuth((s) => s.logout);
+  const openQuick = useQuick((s) => s.open);
   return (
     <aside
       className={cn(
@@ -91,7 +91,7 @@ export function Sidebar() {
         <UserInfoCard compact={collapsed} full={!collapsed} />
         <button
           type="button"
-          onClick={logout}
+          onClick={() => openQuick('logout')}
           title={collapsed ? 'Sair da conta (Logout)' : undefined}
           className={cn(
             'flex items-center gap-3 rounded-xl px-3 py-2 text-xs text-red-500 hover:bg-red-500/10 hover:text-red-600 transition-colors cursor-pointer',

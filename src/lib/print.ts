@@ -393,7 +393,10 @@ export function gerarHtmlRecibosIndividuais(
       const nomeColab = escapeHtml(r.funcionarioNome);
       const funcaoColab = escapeHtml(r.funcionarioFuncao);
       const regimeColab = escapeHtml(r.funcionarioRegime);
-      const telColab = escapeHtml(r.funcionarioTelefone || 'Não informado');
+      const telBase = r.funcionarioTelefone || 'Não informado';
+      const telPixColab = escapeHtml(
+        r.funcionarioPix ? `${telBase} | Pix: ${r.funcionarioPix}` : telBase,
+      );
       const tipoSafe = escapeHtml(r.tipo);
       const tipoUpperSafe = escapeHtml(r.tipo.toUpperCase());
       const emissaoSafe = escapeHtml(fmtDate(r.dataEmissao || dataAtual));
@@ -434,7 +437,7 @@ export function gerarHtmlRecibosIndividuais(
             </div>
             <div>
               <span class="info-label">Telefone / Chave Pix:</span>
-              <span class="info-val">${telColab}</span>
+              <span class="info-val">${telPixColab}</span>
             </div>
             <div>
               <span class="info-label">Canteiro(s) Atuado(s):</span>

@@ -81,6 +81,7 @@ function limparStorageSensivel(): void {
       'construtec:data:backup',
       'construtec:data:vault',
       'construtec:auth',
+      'construtec:webpush:sub:v1',
     ]);
     for (let i = 0; i < localStorage.length; i += 1) {
       const k = localStorage.key(i);
@@ -90,6 +91,14 @@ function limparStorageSensivel(): void {
     }
     for (const k of paraRemover) {
       localStorage.removeItem(k);
+    }
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.ready
+        .then((reg) => {
+          const worker = reg.active || navigator.serviceWorker.controller;
+          worker?.postMessage({ type: 'CLEAR_SW_STATE' });
+        })
+        .catch(() => {});
     }
   } catch {}
 }
@@ -313,7 +322,12 @@ interface AuthState {
   login: (loginOuEmail: string, senha: string) => Promise<AuthActionResult>;
   loginRapido: (perfil: Perfil) => AuthActionResult;
   logout: () => void;
-  atualizarPerfil: (dados: { nome?: string; emailOuLogin?: string; senha?: string }) => Promise<AuthActionResult>;
+  atualizarPerfil: (dados: {
+    nome?: string;
+    emailOuLogin?: string;
+    senha?: string;
+    senhaAtual?: string;
+  }) => Promise<AuthActionResult>;
   criarConvite: (perfil: Perfil) => CriarConviteResult;
   validarConvite: (codigo: string) => ConviteAcesso | null;
   cadastrarComConvite: (
@@ -333,6 +347,25 @@ export const useAuth = create<AuthState>()(
       login: async (loginOuEmail, senha) => {
         const cleanLogin = loginOuEmail.trim().toLowerCase();
         const cleanSenha = senha.trim();
+
+        // Em rede lenta (3G/4G), se o snapshot inicial de auth ainda não chegou em PROD, busca direto do servidor
+        if (get().usuarios.length === 0) {
+          try {
+            let snap = await getDocFromServer(AUTH_DOC_REF).catch(() => null);
+            if (!snap || !snap.exists()) {
+              snap = await getDoc(AUTH_DOC_REF).catch(() => null);
+            }
+            if (snap && snap.exists()) {
+              const data = snap.data();
+              const nuvemU = Array.isArray(data?.usuarios) ? (data.usuarios as Usuario[]) : [];
+              const nuvemC = Array.isArray(data?.convites) ? (data.convites as ConviteAcesso[]) : [];
+              set({
+                usuarios: mesclarUsuarios(get().usuarios, nuvemU, null),
+                convites: mesclarConvites(get().convites, nuvemC),
+              });
+            }
+          } catch {}
+        }
 
         const candidatos = get().usuarios.filter((u) => u.emailOuLogin.toLowerCase() === cleanLogin);
         let usuario: Usuario | null = null;
@@ -389,9 +422,14 @@ export const useAuth = create<AuthState>()(
       },
 
       logout: () => {
+        const userIdAnterior = get().usuarioAtual?.id;
         set({ usuarioAtual: null });
         useUi.getState().setPerfil('encarregado');
         limparStorageSensivel();
+        // Desinscreve push no aparelho de forma assíncrona para evitar alertas de outro usuário em celular compartilhado
+        void import('@/lib/notifications')
+          .then((m) => m.desinscreverWebPushAtual?.(userIdAnterior))
+          .catch(() => {});
       },
 
       atualizarPerfil: async (dados) => {
@@ -399,6 +437,24 @@ export const useAuth = create<AuthState>()(
         if (!atual) return { ok: false, error: 'Usuário não autenticado.' };
 
         const novoLogin = dados.emailOuLogin?.trim() || atual.emailOuLogin;
+        const alterouLogin = novoLogin.toLowerCase() !== atual.emailOuLogin.toLowerCase();
+        const senhaLimpa = dados.senha?.trim();
+
+        if (senhaLimpa && senhaLimpa.length < 8) {
+          return { ok: false, error: 'A nova senha deve ter no mínimo 8 caracteres.' };
+        }
+
+        if (senhaLimpa || alterouLogin) {
+          const senhaAtualInformada = dados.senhaAtual?.trim() || '';
+          if (!senhaAtualInformada) {
+            return { ok: false, error: 'Informe sua senha atual para alterar login ou senha.' };
+          }
+          const confere = await verifyPassword(senhaAtualInformada, atual.senha);
+          if (!confere.valid) {
+            return { ok: false, error: 'Senha atual incorreta.' };
+          }
+        }
+
         const loginEmUso = get().usuarios.some(
           (u) => u.id !== atual.id && u.emailOuLogin.toLowerCase() === novoLogin.toLowerCase(),
         );
@@ -411,7 +467,6 @@ export const useAuth = create<AuthState>()(
           obterMaiorTimestampAuth(get().usuarios, get().convites, atual) + 1,
         );
 
-        const senhaLimpa = dados.senha?.trim();
         const novaSenha = senhaLimpa ? await hashPassword(senhaLimpa) : atual.senha;
 
         const atualizado: Usuario = {

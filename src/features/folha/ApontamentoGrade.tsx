@@ -139,6 +139,12 @@ export function ApontamentoGrade() {
   ) => {
     mutate((d) => {
       const k = chaveApontamento(funcionarioId, dia);
+      const atual = d.apontamentos[k];
+      // Tocar novamente no botão já ativo limpa o registro de volta para Pendente
+      if (atual?.status === novoStatus) {
+        delete d.apontamentos[k];
+        return;
+      }
       const obraPadrao = filtroObra !== 'todas' ? filtroObra : (centrosAtuais[0] || d.obras[0]?.id || SEDE);
       const centros = centrosAtuais.length > 0 ? centrosAtuais : [obraPadrao];
       d.apontamentos[k] = {
@@ -299,15 +305,15 @@ export function ApontamentoGrade() {
 
           <div className="flex items-center gap-2 sm:gap-3 text-xs text-muted">
             <div className="flex items-center gap-1">
-              <span className="size-4 sm:size-5 rounded bg-emerald-500 text-white font-bold grid place-items-center text-[9px] sm:text-[10px]">1</span>
+              <span className="size-4 sm:size-5 rounded bg-emerald-700 text-white font-bold grid place-items-center text-[9px] sm:text-[10px]">1</span>
               <span className="hidden sm:inline">Dia Inteiro</span>
             </div>
             <div className="flex items-center gap-1">
-              <span className="size-4 sm:size-5 rounded bg-amber-500 text-white font-bold grid place-items-center text-[9px] sm:text-[10px]">½</span>
+              <span className="size-4 sm:size-5 rounded bg-amber-700 text-white font-bold grid place-items-center text-[9px] sm:text-[10px]">½</span>
               <span className="hidden sm:inline">Meio Período</span>
             </div>
             <div className="flex items-center gap-1">
-              <span className="size-4 sm:size-5 rounded bg-red-500 text-white font-bold grid place-items-center text-[9px] sm:text-[10px]">F</span>
+              <span className="size-4 sm:size-5 rounded bg-red-600 text-white font-bold grid place-items-center text-[9px] sm:text-[10px]">F</span>
               <span className="hidden sm:inline">Falta</span>
             </div>
             <div className="flex items-center gap-1">
@@ -326,7 +332,7 @@ export function ApontamentoGrade() {
                 placeholder={isAdmin ? 'Buscar nome, função, tel ou CPF...' : 'Buscar por nome ou função...'}
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
-                className="w-full rounded-lg border border-line bg-surface-2 px-3 py-1.5 text-xs text-fg placeholder:text-muted focus:border-brand focus:outline-none"
+                className="w-full rounded-lg border border-line bg-surface-2 px-3 py-1.5 text-base sm:text-xs text-fg placeholder:text-muted focus:border-brand focus:outline-none"
               />
             </div>
 
@@ -334,7 +340,7 @@ export function ApontamentoGrade() {
             <select
               value={filtroObra}
               onChange={(e) => setFiltroObra(e.target.value)}
-              className="rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-xs font-medium text-fg focus:border-brand focus:outline-none"
+              className="rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-base sm:text-xs font-medium text-fg focus:border-brand focus:outline-none"
               title="Filtrar colaboradores por Obra"
             >
               <option value="todas">Todas as Obras</option>
@@ -350,7 +356,7 @@ export function ApontamentoGrade() {
             <select
               value={filtroEmpreiteiro}
               onChange={(e) => setFiltroEmpreiteiro(e.target.value)}
-              className="rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-xs font-medium text-fg focus:border-brand focus:outline-none"
+              className="rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-base sm:text-xs font-medium text-fg focus:border-brand focus:outline-none"
               title="Filtrar colaboradores por Empreiteiro responsável"
             >
               <option value="todos">Todos os Empreiteiros</option>
@@ -365,7 +371,7 @@ export function ApontamentoGrade() {
             <select
               value={filtroFuncao}
               onChange={(e) => setFiltroFuncao(e.target.value)}
-              className="rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-xs text-fg focus:border-brand focus:outline-none"
+              className="rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-base sm:text-xs text-fg focus:border-brand focus:outline-none"
               title="Filtrar por Cargo / Função"
             >
               <option value="todos">Todas as Funções</option>
@@ -538,14 +544,15 @@ export function ApontamentoGrade() {
                                 {/* Botão 1: Dia Inteiro */}
                                 <button
                                   type="button"
+                                  aria-pressed={status === 'inteiro'}
                                   onClick={() => setStatus(f.id, dia, 'inteiro', centros)}
                                   className={cn(
                                     'min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded text-xs font-bold transition-all cursor-pointer',
                                     status === 'inteiro'
-                                      ? 'bg-emerald-500 text-white shadow-xs'
+                                      ? 'bg-emerald-700 text-white shadow-xs'
                                       : 'text-muted hover:text-fg hover:bg-surface-2',
                                   )}
-                                  title="Registrar Dia Inteiro (1)"
+                                  title={status === 'inteiro' ? 'Clique novamente para voltar a Pendente' : 'Registrar Dia Inteiro (1)'}
                                 >
                                   1
                                 </button>
@@ -553,14 +560,15 @@ export function ApontamentoGrade() {
                                 {/* Botão ½: Meio Período */}
                                 <button
                                   type="button"
+                                  aria-pressed={status === 'meio'}
                                   onClick={() => setStatus(f.id, dia, 'meio', centros)}
                                   className={cn(
                                     'min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded text-xs font-bold transition-all cursor-pointer',
                                     status === 'meio'
-                                      ? 'bg-amber-500 text-white shadow-xs'
+                                      ? 'bg-amber-700 text-white shadow-xs'
                                       : 'text-muted hover:text-fg hover:bg-surface-2',
                                   )}
-                                  title="Registrar Meio Período (½)"
+                                  title={status === 'meio' ? 'Clique novamente para voltar a Pendente' : 'Registrar Meio Período (½)'}
                                 >
                                   ½
                                 </button>
@@ -568,14 +576,15 @@ export function ApontamentoGrade() {
                                 {/* Botão F: Falta (apenas quando clicado explicitamente) */}
                                 <button
                                   type="button"
+                                  aria-pressed={status === 'falta'}
                                   onClick={() => setStatus(f.id, dia, 'falta', centros)}
                                   className={cn(
                                     'min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded text-xs font-bold transition-all cursor-pointer',
                                     status === 'falta'
-                                      ? 'bg-red-500 text-white shadow-xs font-black ring-1 ring-red-400'
+                                      ? 'bg-red-600 text-white shadow-xs font-black ring-1 ring-red-400'
                                       : 'text-muted hover:text-fg hover:bg-surface-2',
                                   )}
-                                  title="Registrar Falta (F)"
+                                  title={status === 'falta' ? 'Clique novamente para voltar a Pendente' : 'Registrar Falta (F)'}
                                 >
                                   F
                                 </button>
@@ -731,7 +740,7 @@ export function ApontamentoGrade() {
               <select
                 value={modalCopiarDia.diaDestino}
                 onChange={(e) => setModalCopiarDia({ diaDestino: e.target.value })}
-                className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-fg focus:border-brand focus:outline-none"
+                className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-base sm:text-sm text-fg focus:border-brand focus:outline-none"
               >
                 {diasSemana.map((d, idx) => (
                   <option key={d} value={d}>

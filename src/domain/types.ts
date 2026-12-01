@@ -329,7 +329,7 @@ export interface Tarefa {
   titulo: string;
   observacoes?: string;
   data: ISODate; // Data prevista YYYY-MM-DD
-  diaInteiro: boolean; // se true, horário padrão para aviso é 08:00
+  diaInteiro: boolean; // se true, horário padrão para aviso é 07:30
   horario?: string; // HH:mm (quando não for dia inteiro)
   recorrencia: RecorrenciaTarefa;
   recorrenciaPersonalizada?: string;

@@ -15,12 +15,16 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Variáveis de ambiente
+# Variáveis de ambiente & credenciais
 .env
+.env.*
+!.env.example
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
+*firebase-adminsdk*.json
+*service-account*.json
 
 # Editores & SO
 .DS_Store

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Check, Settings2 } from 'lucide-react';
 import { useErp, useData } from '@/data/store';
 import { useIsAdmin } from '@/hooks';
+import { Button } from '@/components/ui';
+import { Dialog } from '@/components/ui/Dialog';
 import { toast } from '@/components/ui/Toast';
 import { getFasesObra, getLabelFase } from '@/domain/labels';
 import { cn } from '@/lib/utils';
@@ -28,6 +30,7 @@ export function FaseObraStepper({
   const isAdmin = useIsAdmin();
   const mutate = useErp((s) => s.mutate);
   const [configOpen, setConfigOpen] = useState(false);
+  const [faseConfirmar, setFaseConfirmar] = useState<{ id: string; label: string } | null>(null);
 
   const obra = obraId ? data.obras.find((o) => o.id === obraId) : null;
   const fases = getFasesObra(obra);
@@ -36,12 +39,7 @@ export function FaseObraStepper({
   const faseAtivaIndex = fases.findIndex((f) => f.id === faseAtual);
   const indexAtual = faseAtivaIndex >= 0 ? faseAtivaIndex : 0;
 
-  const handleClickFase = (novaFase: string, label: string) => {
-    if (onChange) {
-      onChange(novaFase);
-      return;
-    }
-
+  const aplicarMudancaFase = (novaFase: string, label: string) => {
     if (!obraId) return;
 
     mutate(
@@ -58,6 +56,16 @@ export function FaseObraStepper({
     );
 
     toast(`Fase da obra atualizada: ${label}`);
+  };
+
+  const handleClickFase = (novaFase: string, label: string) => {
+    if (onChange) {
+      onChange(novaFase);
+      return;
+    }
+
+    if (!obraId || novaFase === faseAtual) return;
+    setFaseConfirmar({ id: novaFase, label });
   };
 
   return (
@@ -116,7 +124,7 @@ export function FaseObraStepper({
                   'group relative flex flex-col items-center justify-center rounded-lg border py-1.5 px-1 text-center transition-all cursor-pointer select-none',
                   fases.length > 5 && 'min-w-[70px] sm:min-w-[84px] flex-1',
                   isAtiva
-                    ? 'border-brand bg-brand text-white shadow-xs font-bold'
+                    ? 'border-brand-solid bg-brand-solid text-white shadow-xs font-bold'
                     : isConcluida
                     ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium hover:bg-emerald-500/20'
                     : 'border-line/80 bg-surface-2/60 text-muted hover:border-brand/40 hover:text-fg hover:bg-surface-2',
@@ -159,6 +167,36 @@ export function FaseObraStepper({
           obra={obra}
         />
       )}
+
+      <Dialog
+        open={!!faseConfirmar}
+        onClose={() => setFaseConfirmar(null)}
+        title="Confirmar alteração de fase"
+        subtitle={obraNome ? `Obra: ${obraNome}` : undefined}
+      >
+        {faseConfirmar && (
+          <div className="space-y-4">
+            <p className="text-sm text-muted">
+              Deseja alterar a fase atual de <strong className="text-fg">{labelFaseAtual}</strong> para{' '}
+              <strong className="text-fg">{faseConfirmar.label}</strong>?
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setFaseConfirmar(null)}>
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  aplicarMudancaFase(faseConfirmar.id, faseConfirmar.label);
+                  setFaseConfirmar(null);
+                }}
+              >
+                Confirmar Fase
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </>
   );
 }

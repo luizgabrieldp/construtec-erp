@@ -4,14 +4,89 @@ export const VAPID_PUBLIC_KEY =
   process.env.VAPID_PUBLIC_KEY ||
   'BF8LPrKxN_d4mvm15EDeeywp8eKTmF_iGky1ENIlQEZPdh9ropt15QQjNuC0y5Chw-i3kdULZrOgQ1mRPqxahts';
 
-export const VAPID_PRIVATE_KEY =
-  process.env.VAPID_PRIVATE_KEY ||
-  'WbiOfipAt9QfS16YCLcskP1kIkGsTeyylzTFVScvvvo';
+export const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
 
 export const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:contato@construtec.app';
 
 export const FIRESTORE_BASE_URL =
-  'https://firestore.googleapis.com/v1/projects/construtec-erp-2026/databases/(default)/documents';
+  'https://firestore.googleapis.com/v1/projects/construtec-erp-2026/databases/(default)/documents/erp';
+
+const ALLOWED_PUSH_HOSTS = [
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'updates.push.services.mozilla.com',
+  'updates-autopush.stage.mozaws.net',
+];
+
+const ALLOWED_PUSH_HOST_SUFFIXES = [
+  '.push.apple.com',
+  '.notify.windows.com',
+  '.push.services.mozilla.com',
+];
+
+/**
+ * Valida endpoint Web Push contra SSRF: exige HTTPS e domínio oficial de provedor Push
+ */
+export function isValidPushEndpoint(endpoint) {
+  if (typeof endpoint !== 'string' || !endpoint.trim()) return false;
+  try {
+    const parsed = new URL(endpoint);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (!host) return false;
+    if (ALLOWED_PUSH_HOSTS.includes(host)) return true;
+    return ALLOWED_PUSH_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+  } catch {
+    return false;
+  }
+}
+
+export function fromFirestoreValue(val) {
+  if (!val || typeof val !== 'object') return undefined;
+  if ('nullValue' in val) return null;
+  if ('booleanValue' in val) return Boolean(val.booleanValue);
+  if ('integerValue' in val) return Number(val.integerValue);
+  if ('doubleValue' in val) return Number(val.doubleValue);
+  if ('stringValue' in val) return String(val.stringValue);
+  if ('timestampValue' in val) return String(val.timestampValue);
+  if ('arrayValue' in val) {
+    const values = val.arrayValue?.values;
+    return Array.isArray(values) ? values.map(fromFirestoreValue) : [];
+  }
+  if ('mapValue' in val) {
+    return fromFirestoreFields(val.mapValue?.fields || {});
+  }
+  return undefined;
+}
+
+export function fromFirestoreFields(fields) {
+  const out = {};
+  if (!fields || typeof fields !== 'object') return out;
+  for (const [k, v] of Object.entries(fields)) {
+    out[k] = fromFirestoreValue(v);
+  }
+  return out;
+}
+
+export function toFirestoreValue(val) {
+  if (val === null || val === undefined) return { nullValue: null };
+  if (typeof val === 'boolean') return { booleanValue: val };
+  if (typeof val === 'number') {
+    return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+  }
+  if (typeof val === 'string') return { stringValue: val };
+  if (Array.isArray(val)) {
+    return { arrayValue: { values: val.map(toFirestoreValue) } };
+  }
+  if (typeof val === 'object') {
+    const fields = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (v !== undefined) fields[k] = toFirestoreValue(v);
+    }
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(val) };
+}
 
 function base64UrlToBuffer(str) {
   return Buffer.from(str, 'base64url');
@@ -22,6 +97,9 @@ function bufferToBase64Url(buf) {
 }
 
 function createVapidJwt(audienceOrigin) {
+  if (!VAPID_PRIVATE_KEY) {
+    throw new Error('VAPID_PRIVATE_KEY não configurada nas variáveis de ambiente.');
+  }
   const pubBuf = base64UrlToBuffer(VAPID_PUBLIC_KEY);
   const x = bufferToBase64Url(pubBuf.subarray(1, 33));
   const y = bufferToBase64Url(pubBuf.subarray(33, 65));
@@ -65,7 +143,6 @@ function encryptWebPushPayload(subscription, payloadString) {
 
   const salt = crypto.randomBytes(16);
 
-  // RFC 8291 Key Derivation
   const keyInfo = Buffer.concat([
     Buffer.from('WebPush: info\0', 'ascii'),
     clientPublicKey,
@@ -79,13 +156,11 @@ function encryptWebPushPayload(subscription, payloadString) {
   const nonceInfo = Buffer.from('Content-Encoding: nonce\0', 'ascii');
   const nonce = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, nonceInfo, 12));
 
-  // Plaintext + delimiter 0x02
   const plaintext = Buffer.concat([Buffer.from(payloadString, 'utf-8'), Buffer.from([2])]);
 
   const cipher = crypto.createCipheriv('aes-128-gcm', contentEncryptionKey, nonce);
   const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]);
 
-  // Cabeçalho aes128gcm: salt (16) + rs (4, uint32BE = 4096) + idlen (1 = 65) + keyid (65 = serverPublicKey)
   const recordSize = Buffer.alloc(4);
   recordSize.writeUInt32BE(4096, 0);
   const idLen = Buffer.from([serverPublicKey.length]);
@@ -94,12 +169,15 @@ function encryptWebPushPayload(subscription, payloadString) {
 }
 
 /**
- * Dispara um Web Push criptografado (RFC 8291 + RFC 8292 VAPID) para uma PushSubscription
+ * Dispara um Web Push criptografado (RFC 8291 + RFC 8292 VAPID) para uma PushSubscription válida
  */
 export async function sendWebPushNotification(subscription, payloadObj) {
+  if (!VAPID_PRIVATE_KEY) {
+    return { ok: false, status: 500, reason: 'vapid_private_key_not_configured' };
+  }
   if (
     !subscription ||
-    !subscription.endpoint ||
+    !isValidPushEndpoint(subscription.endpoint) ||
     !subscription.keys?.p256dh ||
     !subscription.keys?.auth
   ) {

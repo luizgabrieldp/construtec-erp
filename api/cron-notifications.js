@@ -1,4 +1,10 @@
-import { FIRESTORE_BASE_URL, sendWebPushNotification } from './_webpush.js';
+import {
+  FIRESTORE_BASE_URL,
+  fromFirestoreFields,
+  isValidPushEndpoint,
+  sendWebPushNotification,
+  toFirestoreValue,
+} from './_webpush.js';
 
 function obterDataHoraBrasilia() {
   const agora = new Date();
@@ -24,51 +30,96 @@ function obterDataHoraBrasilia() {
   return { hoje, horaAtual, diaSemana };
 }
 
-function isTarefaRelevante(t, usuarioId) {
+/**
+ * Regra estrita de notificação por usuário:
+ * - 'todos' (ou sem tipo): todos
+ * - 'eu': apenas destinatarioId ou criadoPorId
+ * - 'usuario': exclusivamente destinatarioId (criador acompanha na lista de tarefas, sem receber push delegado)
+ */
+function isTarefaNotificavel(t, usuarioId) {
   if (!usuarioId) return true;
-  const isParaTodos = !t.destinatarioTipo || t.destinatarioTipo === 'todos';
-  const isParaMim =
-    t.destinatarioTipo === 'eu' &&
-    (!t.destinatarioId || t.destinatarioId === usuarioId || t.criadoPorId === usuarioId);
-  const isAtribuidaAEle = t.destinatarioId === usuarioId;
-  const isCriadaPorEle = t.criadoPorId === usuarioId;
-  return isParaTodos || isParaMim || isAtribuidaAEle || isCriadaPorEle;
+  if (!t.destinatarioTipo || t.destinatarioTipo === 'todos') return true;
+  if (t.destinatarioTipo === 'eu') {
+    if (!t.destinatarioId) return !t.criadoPorId || t.criadoPorId === usuarioId;
+    return t.destinatarioId === usuarioId;
+  }
+  if (t.destinatarioTipo === 'usuario') {
+    return t.destinatarioId === usuarioId;
+  }
+  return false;
 }
 
 async function lerDocFirestore(docName) {
-  const res = await fetch(`${FIRESTORE_BASE_URL}/construtec_erp/${docName}`);
+  const res = await fetch(`${FIRESTORE_BASE_URL}/${docName}`, { cache: 'no-store' });
   if (!res.ok) return null;
   const doc = await res.json();
-  const raw = doc?.fields?.payload?.stringValue;
-  if (!raw) return null;
-  return JSON.parse(raw);
+  const fields = doc?.fields;
+  if (!fields) return null;
+  if (typeof fields?.payload?.stringValue === 'string') {
+    try {
+      return JSON.parse(fields.payload.stringValue);
+    } catch {}
+  }
+  return fromFirestoreFields(fields);
+}
+
+async function salvarDisparosServidor(hoje, chavesSet) {
+  const payload = {
+    data: hoje,
+    chaves: Array.from(chavesSet).slice(-500),
+    updatedAt: new Date().toISOString(),
+  };
+  await fetch(`${FIRESTORE_BASE_URL}/push_disparos`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      fields: {
+        data: toFirestoreValue(payload.data),
+        chaves: toFirestoreValue(payload.chaves),
+        updatedAt: toFirestoreValue(payload.updatedAt),
+      },
+    }),
+  });
 }
 
 export default async function handler(req, res) {
+  const cronSecret = process.env.CRON_SECRET;
+  if (cronSecret) {
+    const authHeader = req.headers?.authorization || '';
+    if (authHeader !== `Bearer ${cronSecret}`) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+  }
+
   try {
     const { hoje, horaAtual, diaSemana } = obterDataHoraBrasilia();
     const isDiaUtil = diaSemana >= 1 && diaSemana <= 5;
 
-    const [mainState, subDoc] = await Promise.all([
-      lerDocFirestore('main_state'),
+    const [mainState, subDoc, disparosDoc] = await Promise.all([
+      lerDocFirestore('dados'),
       lerDocFirestore('push_subscriptions'),
+      lerDocFirestore('push_disparos'),
     ]);
 
     const tarefas = Array.isArray(mainState?.tarefas) ? mainState.tarefas : [];
     const subscriptions = Array.isArray(subDoc?.subscriptions) ? subDoc.subscriptions : [];
+    const disparosHoje = new Set(
+      disparosDoc?.data === hoje && Array.isArray(disparosDoc?.chaves) ? disparosDoc.chaves : [],
+    );
 
     if (subscriptions.length === 0) {
       return res.status(200).json({ ok: true, hoje, horaAtual, enviados: 0, motivo: 'sem_inscricoes' });
     }
 
     let enviados = 0;
+    let alterouDisparos = false;
 
     for (const item of subscriptions) {
-      if (!item?.subscription?.endpoint) continue;
-      const usuarioId = item.usuarioId || null;
+      if (!item?.subscription || !isValidPushEndpoint(item.subscription.endpoint)) continue;
+      const usuarioId = item.usuarioId || 'anon';
 
       const tarefasUsuario = tarefas.filter(
-        (t) => !t.concluida && t.data <= hoje && isTarefaRelevante(t, usuarioId),
+        (t) => !t.concluida && t.data <= hoje && isTarefaNotificavel(t, usuarioId === 'anon' ? null : usuarioId),
       );
       const atrasadas = tarefasUsuario.filter((t) => t.data < hoje);
       const hojeDiaInteiro = tarefasUsuario.filter(
@@ -79,7 +130,8 @@ export default async function handler(req, res) {
       );
 
       // 1. Segunda a Sexta: Resumo Matinal às 07:30 (Presença + Atrasadas + Dia Inteiro)
-      if (isDiaUtil && horaAtual >= '07:30' && horaAtual <= '09:30') {
+      const resumoKey = `${hoje}:${usuarioId}:resumo-matinal`;
+      if (isDiaUtil && horaAtual >= '07:30' && !disparosHoje.has(resumoKey)) {
         const partes = ['Registre a presença dos funcionários na grade de hoje.'];
         if (atrasadas.length > 0) {
           partes.push(
@@ -105,12 +157,20 @@ export default async function handler(req, res) {
           renotify: false,
           data: { url: '/equipe' },
         });
-        if (r.ok) enviados++;
+        if (r.ok) {
+          enviados++;
+          disparosHoje.add(resumoKey);
+          atrasadas.forEach((t) => disparosHoje.add(`${hoje}:${usuarioId}:${t.id}`));
+          hojeDiaInteiro.forEach((t) => disparosHoje.add(`${hoje}:${usuarioId}:${t.id}`));
+          alterouDisparos = true;
+        }
       }
 
       // 2. Sábado e Domingo: Sem resumo matinal de presença, apenas tarefas programadas para o fim de semana
-      if (!isDiaUtil && horaAtual >= '07:30' && horaAtual <= '09:30' && hojeDiaInteiro.length > 0) {
+      if (!isDiaUtil && horaAtual >= '07:30' && hojeDiaInteiro.length > 0) {
         for (const t of hojeDiaInteiro) {
+          const tKey = `${hoje}:${usuarioId}:${t.id}`;
+          if (disparosHoje.has(tKey)) continue;
           const r = await sendWebPushNotification(item.subscription, {
             title: `Lembrete CONSTRUTEC: ${t.titulo}`,
             body: t.observacoes ? `${t.titulo} — ${t.observacoes}` : t.titulo,
@@ -118,13 +178,18 @@ export default async function handler(req, res) {
             renotify: false,
             data: { url: '/tarefas' },
           });
-          if (r.ok) enviados++;
+          if (r.ok) {
+            enviados++;
+            disparosHoje.add(tKey);
+            alterouDisparos = true;
+          }
         }
       }
 
       // 3. Todos os dias: Tarefas com horário específico (HH:mm)
       for (const t of hojeComHorario) {
-        if (horaAtual >= t.horario) {
+        const tKey = `${hoje}:${usuarioId}:${t.id}`;
+        if (horaAtual >= t.horario && !disparosHoje.has(tKey)) {
           const r = await sendWebPushNotification(item.subscription, {
             title: `Lembrete (${t.horario}): ${t.titulo}`,
             body: t.observacoes ? `${t.titulo} — ${t.observacoes}` : t.titulo,
@@ -132,9 +197,17 @@ export default async function handler(req, res) {
             renotify: false,
             data: { url: '/tarefas' },
           });
-          if (r.ok) enviados++;
+          if (r.ok) {
+            enviados++;
+            disparosHoje.add(tKey);
+            alterouDisparos = true;
+          }
         }
       }
+    }
+
+    if (alterouDisparos) {
+      await salvarDisparosServidor(hoje, disparosHoje).catch(() => {});
     }
 
     return res.status(200).json({

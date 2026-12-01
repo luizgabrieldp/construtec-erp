@@ -1,11 +1,11 @@
-// CONSTRUTEC ERP - Service Worker v7 (Web Push VAPID, Resumo Matinal Seg-Sex 07:30, Horários Exatos & Cache Offline)
-const CACHE_NAME = 'construtec-pwa-v7';
+// CONSTRUTEC ERP - Service Worker v9 (Web Push VAPID, Resumo Matinal Seg-Sex 07:30, Horários Exatos & Cache Offline)
+const CACHE_NAME = 'construtec-pwa-v9';
 const STATE_CACHE_NAME = 'construtec-sw-state-v1';
 const STATE_CACHE_URL = '/__sw_state_construtec.json';
 const VAPID_PUBLIC_KEY =
   'BF8LPrKxN_d4mvm15EDeeywp8eKTmF_iGky1ENIlQEZPdh9ropt15QQjNuC0y5Chw-i3kdULZrOgQ1mRPqxahts';
 const FIRESTORE_MAIN_STATE_URL =
-  'https://firestore.googleapis.com/v1/projects/construtec-erp-2026/databases/(default)/documents/construtec_erp/main_state';
+  'https://firestore.googleapis.com/v1/projects/construtec-erp-2026/databases/(default)/documents/erp/dados';
 
 const STATIC_ASSETS = [
   '/',
@@ -13,6 +13,8 @@ const STATIC_ASSETS = [
   '/favicon.ico',
   '/favicon.svg',
   '/favicon-32x32.png',
+  '/favicon-dark-32x32.png',
+  '/favicon-light-32x32.png',
   '/favicon-16x16.png',
   '/icon-192.png',
   '/apple-touch-icon.png',
@@ -20,6 +22,8 @@ const STATIC_ASSETS = [
   '/apple-touch-icon-dark.png',
   '/apple-touch-icon-light.png',
   '/logo-emblema-trim.png',
+  '/logo-completo-trim.png',
+  '/logo-completo-dark-trim.png',
   '/manifest.json',
 ];
 
@@ -59,15 +63,44 @@ async function salvarEstadoSW(novoEstado) {
   } catch {}
 }
 
+function fromFirestoreValueSW(val) {
+  if (!val || typeof val !== 'object') return undefined;
+  if ('nullValue' in val) return null;
+  if ('booleanValue' in val) return Boolean(val.booleanValue);
+  if ('integerValue' in val) return Number(val.integerValue);
+  if ('doubleValue' in val) return Number(val.doubleValue);
+  if ('stringValue' in val) return String(val.stringValue);
+  if ('timestampValue' in val) return String(val.timestampValue);
+  if ('arrayValue' in val) {
+    const values = val.arrayValue && val.arrayValue.values;
+    return Array.isArray(values) ? values.map(fromFirestoreValueSW) : [];
+  }
+  if ('mapValue' in val) {
+    return fromFirestoreFieldsSW((val.mapValue && val.mapValue.fields) || {});
+  }
+  return undefined;
+}
+
+function fromFirestoreFieldsSW(fields) {
+  const out = {};
+  if (!fields || typeof fields !== 'object') return out;
+  for (const [k, v] of Object.entries(fields)) {
+    out[k] = fromFirestoreValueSW(v);
+  }
+  return out;
+}
+
 function isTarefaRelevanteSW(t, usuarioId) {
   if (!usuarioId) return true;
-  const isParaTodos = !t.destinatarioTipo || t.destinatarioTipo === 'todos';
-  const isParaMim =
-    t.destinatarioTipo === 'eu' &&
-    (!t.destinatarioId || t.destinatarioId === usuarioId || t.criadoPorId === usuarioId);
-  const isAtribuidaAEle = t.destinatarioId === usuarioId;
-  const isCriadaPorEle = t.criadoPorId === usuarioId;
-  return isParaTodos || isParaMim || isAtribuidaAEle || isCriadaPorEle;
+  if (!t.destinatarioTipo || t.destinatarioTipo === 'todos') return true;
+  if (t.destinatarioTipo === 'eu') {
+    if (!t.destinatarioId) return !t.criadoPorId || t.criadoPorId === usuarioId;
+    return t.destinatarioId === usuarioId;
+  }
+  if (t.destinatarioTipo === 'usuario') {
+    return t.destinatarioId === usuarioId;
+  }
+  return false;
 }
 
 function obterAgoraLocal() {
@@ -89,9 +122,12 @@ async function buscarTarefasAtualizadas(estadoAtual) {
     const res = await fetch(FIRESTORE_MAIN_STATE_URL, { cache: 'no-store' });
     if (res.ok) {
       const doc = await res.json();
-      const raw = doc?.fields?.payload?.stringValue;
-      if (raw) {
-        const parsed = JSON.parse(raw);
+      if (doc && doc.fields) {
+        if (typeof doc.fields?.payload?.stringValue === 'string') {
+          const parsed = JSON.parse(doc.fields.payload.stringValue);
+          if (Array.isArray(parsed.tarefas)) return parsed.tarefas;
+        }
+        const parsed = fromFirestoreFieldsSW(doc.fields);
         if (Array.isArray(parsed.tarefas)) {
           return parsed.tarefas;
         }
@@ -406,6 +442,12 @@ self.addEventListener('message', (event) => {
         });
       }),
     );
+  } else if (event.data.type === 'CLEAR_SW_STATE') {
+    for (const timerId of scheduledTimers.values()) {
+      clearTimeout(timerId);
+    }
+    scheduledTimers.clear();
+    event.waitUntil(caches.delete(STATE_CACHE_NAME).catch(() => {}));
   }
 });
 
@@ -439,8 +481,8 @@ self.addEventListener('notificationclick', (event) => {
         if ('focus' in client) {
           try {
             const clientPath = new URL(client.url).pathname;
-            if (targetUrl && clientPath !== targetUrl && 'navigate' in client) {
-              client.navigate(targetUrl);
+            if (targetUrl && clientPath !== targetUrl) {
+              client.postMessage({ type: 'NAVIGATE', url: targetUrl });
             }
           } catch {}
           return client.focus();

@@ -1,11 +1,63 @@
 import type {
   Apontamento,
   AuditEntry,
+  ConfigEmpresa,
   ContaPagar,
   ErpData,
   ErpSyncMeta,
 } from '@/domain/types';
 import { DATA_VERSION, dadosVazios } from '@/domain/mock';
+
+const TOMBSTONE_TTL_MS = 90 * 86_400_000;
+const MIN_REAL_EPOCH_MS = 1_700_000_000_000;
+
+function limparStrOpt(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  const trimmed = v.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+export function normalizarEmpresaDetalhes(raw: unknown): ConfigEmpresa | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const normalized: ConfigEmpresa = {};
+  const campos: (keyof ConfigEmpresa)[] = [
+    'nomeFantasia',
+    'razaoSocial',
+    'nome',
+    'cnpj',
+    'cidadeUf',
+    'cidade',
+    'telefone',
+    'endereco',
+  ];
+  let temAlgum = false;
+  for (const campo of campos) {
+    const val = limparStrOpt(r[campo]);
+    if (val !== undefined) {
+      normalized[campo] = val;
+      temAlgum = true;
+    }
+  }
+  return temAlgum ? normalized : undefined;
+}
+
+export function possuiEmpresaDetalhesPreenchida(det: ConfigEmpresa | undefined): boolean {
+  if (!det || typeof det !== 'object') return false;
+  return Object.values(det).some((v) => typeof v === 'string' && v.trim() !== '');
+}
+
+export function podarDeletedIds(raw: Record<string, number>, agora = Date.now()): Record<string, number> {
+  const corte = agora - TOMBSTONE_TTL_MS;
+  const out: Record<string, number> = {};
+  for (const [k, ts] of Object.entries(raw)) {
+    if (typeof ts !== 'number' || !Number.isFinite(ts) || ts <= 0) continue;
+    // Poda tombstones reais (epoch >= 2023) mais antigos que 90 dias; preserva relógios lógicos sintéticos de testes
+    if (agora >= MIN_REAL_EPOCH_MS && ts >= MIN_REAL_EPOCH_MS && ts < corte) continue;
+    out[k] = ts;
+  }
+  return out;
+}
 
 export const COLECOES_ARRAY = [
   'obras',
@@ -74,12 +126,14 @@ export function contarRegistrosErp(data: ErpData | null | undefined): number {
   if (Array.isArray(data.funcoesCustomizadas)) {
     total += data.funcoesCustomizadas.length;
   }
+  const det = normalizarEmpresaDetalhes(data.config?.empresaDetalhes);
   if (
     data.config &&
     ((typeof data.config.saldoInicial === 'number' && data.config.saldoInicial !== 0) ||
       (typeof data.config.empresa === 'string' &&
         data.config.empresa.trim() !== '' &&
-        data.config.empresa !== 'CONSTRUTEC'))
+        data.config.empresa !== 'CONSTRUTEC') ||
+      possuiEmpresaDetalhesPreenchida(det))
   ) {
     total += 1;
   }
@@ -123,7 +177,8 @@ export function normalizarDadosErp(raw: unknown): ErpData | null {
   const base = dadosVazios();
   const rawMeta = (obj._meta && typeof obj._meta === 'object' ? obj._meta : {}) as Partial<ErpSyncMeta>;
   const updatedAt: Record<string, number> = { ...(rawMeta.updatedAt || {}) };
-  const deletedIds: Record<string, number> = { ...(rawMeta.deletedIds || {}) };
+  const deletedIds: Record<string, number> = podarDeletedIds({ ...(rawMeta.deletedIds || {}) });
+  const empresaDetalhes = normalizarEmpresaDetalhes(obj.config?.empresaDetalhes);
 
   const out: ErpData = {
     version: DATA_VERSION,
@@ -132,6 +187,7 @@ export function normalizarDadosErp(raw: unknown): ErpData | null {
         typeof obj.config?.empresa === 'string' && obj.config.empresa.trim()
           ? obj.config.empresa
           : base.config.empresa,
+      ...(empresaDetalhes ? { empresaDetalhes } : {}),
       saldoInicial:
         typeof obj.config?.saldoInicial === 'number' && !Number.isNaN(obj.config.saldoInicial)
           ? obj.config.saldoInicial
@@ -187,7 +243,9 @@ export function normalizarDadosErp(raw: unknown): ErpData | null {
 
   if (
     !updatedAt['config'] &&
-    (out.config.saldoInicial !== 0 || out.config.empresa !== 'CONSTRUTEC')
+    (out.config.saldoInicial !== 0 ||
+      out.config.empresa !== 'CONSTRUTEC' ||
+      possuiEmpresaDetalhesPreenchida(out.config.empresaDetalhes))
   ) {
     updatedAt['config'] = 1;
   }
@@ -614,8 +672,14 @@ export function mesclarDadosErp(
   } else if (tsCfgL === 0 && tsCfgR === 0 && resetAt > 0) {
     resultado.config = dadosVazios().config;
   } else {
-    const customL = local.config.saldoInicial !== 0 || local.config.empresa !== 'CONSTRUTEC';
-    const customR = remoto.config.saldoInicial !== 0 || remoto.config.empresa !== 'CONSTRUTEC';
+    const customL =
+      local.config.saldoInicial !== 0 ||
+      local.config.empresa !== 'CONSTRUTEC' ||
+      possuiEmpresaDetalhesPreenchida(local.config.empresaDetalhes);
+    const customR =
+      remoto.config.saldoInicial !== 0 ||
+      remoto.config.empresa !== 'CONSTRUTEC' ||
+      possuiEmpresaDetalhesPreenchida(remoto.config.empresaDetalhes);
     if (customL && !customR) {
       resultado.config = structuredClone(local.config);
     } else if (customR && !customL) {
@@ -665,7 +729,7 @@ export function mesclarDadosErp(
 
   resultado._meta = {
     updatedAt: mergedUpdatedAt,
-    deletedIds: mergedDeletedIds,
+    deletedIds: podarDeletedIds(mergedDeletedIds),
     ...(resetAt > 0 ? { systemResetAt: resetAt } : {}),
     lastClientId:
       lastWriteL >= lastWriteR

@@ -5,41 +5,49 @@ import { cn } from '@/lib/utils';
 
 export type ToastTone = 'success' | 'error' | 'info';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 interface Toast {
   id: number;
   message: string;
   tone: ToastTone;
+  action?: ToastAction;
 }
 
 interface ToastState {
   toasts: Toast[];
-  push: (message: string, tone?: ToastTone) => void;
+  push: (message: string, tone?: ToastTone, action?: ToastAction) => void;
   dismiss: (id: number) => void;
 }
 
 let n = 0;
 export const useToast = create<ToastState>()((set) => ({
   toasts: [],
-  push: (message, tone = 'success') => {
+  push: (message, tone = 'success', action) => {
     const id = ++n;
-    set((s) => ({ toasts: [...s.toasts, { id, message, tone }] }));
+    set((s) => ({ toasts: [...s.toasts, { id, message, tone, action }] }));
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 }));
 
-export const toast = (message: string, tone?: ToastTone) => useToast.getState().push(message, tone);
+export const toast = (message: string, tone?: ToastTone, action?: ToastAction) =>
+  useToast.getState().push(message, tone, action);
 
 function ToastItem({ item, onDismiss }: { item: Toast; onDismiss: (id: number) => void }) {
   const [pausado, setPausado] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const duracaoMs = item.action ? 6000 : 4000;
 
   useEffect(() => {
     if (pausado) return;
-    timerRef.current = window.setTimeout(() => onDismiss(item.id), 4000);
+    timerRef.current = window.setTimeout(() => onDismiss(item.id), duracaoMs);
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
-  }, [item.id, onDismiss, pausado]);
+  }, [item.id, onDismiss, pausado, duracaoMs]);
 
   return (
     <div
@@ -60,6 +68,18 @@ function ToastItem({ item, onDismiss }: { item: Toast; onDismiss: (id: number) =
         <AlertTriangle className="size-4 text-red-500 shrink-0" />
       )}
       <span className="flex-1 leading-snug">{item.message}</span>
+      {item.action && (
+        <button
+          type="button"
+          onClick={() => {
+            item.action?.onClick();
+            onDismiss(item.id);
+          }}
+          className="rounded-lg bg-brand/10 px-2.5 py-1 text-xs font-bold text-brand hover:bg-brand/20 transition-colors cursor-pointer shrink-0"
+        >
+          {item.action.label}
+        </button>
+      )}
       <button
         type="button"
         onClick={() => onDismiss(item.id)}
@@ -75,8 +95,30 @@ function ToastItem({ item, onDismiss }: { item: Toast; onDismiss: (id: number) =
 export function Toaster() {
   const toasts = useToast((s) => s.toasts);
   const dismiss = useToast((s) => s.dismiss);
+  const hostRef = useRef<HTMLDivElement>(null);
+
+  // Promove o Toaster ao topo absoluto da Top Layer (acima de qualquer <dialog>.showModal() já aberto)
+  useEffect(() => {
+    const el = hostRef.current as (HTMLDivElement & { showPopover?: () => void; hidePopover?: () => void }) | null;
+    if (!el || typeof el.showPopover !== 'function') return;
+    try {
+      if (toasts.length > 0) {
+        if (el.matches(':popover-open')) el.hidePopover();
+        el.showPopover();
+      } else if (el.matches(':popover-open')) {
+        el.hidePopover();
+      }
+    } catch {}
+  }, [toasts]);
+
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex flex-col items-center gap-2 px-4 md:bottom-6 md:items-end md:pr-6" role="status" aria-live="polite">
+    <div
+      ref={hostRef}
+      {...({ popover: 'manual' } as Record<string, string>)}
+      className="cx-toaster-popover pointer-events-none fixed inset-x-0 top-auto bottom-4 sm:bottom-6 z-[999] flex flex-col items-center gap-2 px-4 md:items-end md:pr-6"
+      role="status"
+      aria-live="polite"
+    >
       {toasts.map((t) => (
         <ToastItem key={t.id} item={t} onDismiss={dismiss} />
       ))}

@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams, Link, Navigate } from 'react-router-dom';
-import { ShieldCheck, HardHat, ArrowRight, AlertCircle, KeyRound, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck, HardHat, ArrowRight, AlertCircle, KeyRound, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
+import { ThemeSwitcher } from '@/components/layout/Switchers';
 import { Button, Input, Field, Badge } from '@/components/ui';
 import { useAuth } from '@/data/auth';
 import { toast } from '@/components/ui/Toast';
@@ -22,6 +23,8 @@ export function CadastroPage() {
   const [emailOuLogin, setEmailOuLogin] = useState('');
   const [senha, setSenha] = useState('');
   const [confirmarSenha, setConfirmarSenha] = useState('');
+  const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState(false);
 
@@ -66,6 +69,7 @@ export function CadastroPage() {
 
   const handleSubmitCadastro = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (carregando) return;
     setErro(null);
 
     if (!conviteVerificado) {
@@ -83,30 +87,38 @@ export function CadastroPage() {
       return;
     }
 
-    if (senha.length < 4) {
-      setErro('A senha deve ter no mínimo 4 caracteres.');
+    if (senha.trim().length < 8) {
+      setErro('A senha deve ter no mínimo 8 caracteres.');
       return;
     }
 
-    const resultado = await cadastrarComConvite(conviteVerificado.codigo, {
-      nome,
-      emailOuLogin,
-      senha,
-    });
+    setCarregando(true);
+    try {
+      const resultado = await cadastrarComConvite(conviteVerificado.codigo, {
+        nome,
+        emailOuLogin,
+        senha,
+      });
 
-    if (resultado.ok) {
-      setSucesso(true);
-      toast('Cadastro concluído com sucesso! Bem-vindo à CONSTRUTEC.', 'success');
-      redirectTimerRef.current = setTimeout(() => {
-        navigate('/');
-      }, 1000);
-    } else {
-      setErro(resultado.error || 'Erro ao realizar cadastro.');
+      if (resultado.ok) {
+        setSucesso(true);
+        toast('Cadastro concluído com sucesso! Bem-vindo à CONSTRUTEC.', 'success');
+        redirectTimerRef.current = setTimeout(() => {
+          navigate('/');
+        }, 1000);
+      } else {
+        setErro(resultado.error || 'Erro ao realizar cadastro.');
+      }
+    } finally {
+      setCarregando(false);
     }
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-bg px-4 py-12">
+    <div className="min-h-dvh w-full flex flex-col items-center justify-center bg-bg px-4 py-8 relative">
+      <div className="fixed right-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-10">
+        <ThemeSwitcher />
+      </div>
       <div className="w-full max-w-md">
         <div className="rounded-2xl border border-line border-t-4 border-t-brand-solid bg-surface p-7 sm:p-8 shadow-xl">
           <div className="text-center mb-6">
@@ -184,6 +196,8 @@ export function CadastroPage() {
 
               <Field label="Nome Completo">
                 <Input
+                  name="name"
+                  autoComplete="name"
                   required
                   autoFocus
                   placeholder="Seu nome completo"
@@ -194,6 +208,8 @@ export function CadastroPage() {
 
               <Field label="Login ou E-mail para Acesso">
                 <Input
+                  name="username"
+                  autoComplete="username"
                   required
                   placeholder="login.usuario ou email@empresa.com"
                   value={emailOuLogin}
@@ -202,29 +218,46 @@ export function CadastroPage() {
               </Field>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Field label="Senha">
-                  <Input
-                    type="password"
-                    required
-                    placeholder="••••••••"
-                    value={senha}
-                    onChange={(e) => setSenha(e.target.value)}
-                  />
+                <Field label="Senha (mín. 8 caracteres)">
+                  <div className="relative">
+                    <Input
+                      name="new-password"
+                      type={mostrarSenha ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      placeholder="Mínimo 8 caracteres"
+                      value={senha}
+                      onChange={(e) => setSenha(e.target.value)}
+                      className="pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setMostrarSenha((v) => !v)}
+                      aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted hover:text-fg cursor-pointer"
+                    >
+                      {mostrarSenha ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    </button>
+                  </div>
                 </Field>
 
                 <Field label="Confirmar Senha">
                   <Input
-                    type="password"
+                    name="confirm-password"
+                    type={mostrarSenha ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    minLength={8}
                     required
-                    placeholder="••••••••"
+                    placeholder="Repita a senha"
                     value={confirmarSenha}
                     onChange={(e) => setConfirmarSenha(e.target.value)}
                   />
                 </Field>
               </div>
 
-              <Button type="submit" className="w-full mt-2" icon={<ArrowRight className="size-4" />}>
-                Concluir Cadastro e Acessar
+              <Button type="submit" disabled={carregando} className="w-full mt-2" icon={<ArrowRight className="size-4" />}>
+                {carregando ? 'Concluindo cadastro...' : 'Concluir Cadastro e Acessar'}
               </Button>
             </form>
           )}

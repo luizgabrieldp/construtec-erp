@@ -63,38 +63,35 @@ export const TableWatermark = memo(function TableWatermark({
     const updatePosition = () => {
       const rect = parent.getBoundingClientRect();
       const viewportHeight = window.innerHeight;
-      const topbarOffset = 64; // Altura aproximada do cabeçalho da aplicação
+      const headerEl = document.querySelector('header');
+      const topbarOffset = headerEl ? Math.max(64, headerEl.getBoundingClientRect().bottom) : 64;
       const viewportCenterY = topbarOffset + (viewportHeight - topbarOffset) / 2;
       const parentHeight = Math.max(rect.height, 100);
 
-      // Metade do ícone e margem de segurança
-      const iconHalfHeight = config.sizePx / 2;
+      // Medição real responsiva do emblema renderizado (em vez de sizePx estático no mobile)
+      const measuredW = floating.offsetWidth || config.sizePx;
+      const measuredH = floating.offsetHeight || config.sizePx;
+      const iconHalfHeight = measuredH / 2;
       const padding = 16;
 
-      // 1. Cálculo do eixo Y:
-      // Posição que o centro do ícone deve ter a partir do topo do pai (rect.top)
-      // para coincidir exatamente com viewportCenterY na tela:
+      // 1. Cálculo do eixo Y
       const desiredY = viewportCenterY - rect.top;
-
-      // Limites de contenção dentro do container pai
       const minY = Math.min(parentHeight / 2, iconHalfHeight + padding);
       const maxY = Math.max(parentHeight / 2, parentHeight - iconHalfHeight - padding);
       const clampedY = Math.max(minY, Math.min(maxY, desiredY));
 
-      // 2. Cálculo do eixo X:
-      // Centraliza na porção visível do container pai na tela
+      // 2. Cálculo do eixo X
       const viewportWidth = window.innerWidth;
       const visibleLeft = Math.max(0, rect.left);
       const visibleRight = Math.min(viewportWidth, rect.right);
       const viewportCenterX = (visibleLeft + visibleRight) / 2;
       const desiredX = viewportCenterX - rect.left;
 
-      const iconHalfWidth = config.sizePx / 2;
+      const iconHalfWidth = measuredW / 2;
       const minX = Math.min(rect.width / 2, iconHalfWidth + padding);
       const maxX = Math.max(rect.width / 2, rect.width - iconHalfWidth - padding);
       const clampedX = Math.max(minX, Math.min(maxX, desiredX));
 
-      // 3. Aplica o posicionamento relativo a (0, 0) com centralização
       floating.style.transform = `translate3d(${Math.round(clampedX)}px, ${Math.round(clampedY)}px, 0) translate(-50%, -50%)`;
     };
 
@@ -170,6 +167,8 @@ export const TableWatermark = memo(function TableWatermark({
         <img
           src="/logo-emblema-trim.png"
           alt=""
+          decoding="async"
+          onLoad={() => window.dispatchEvent(new Event('resize'))}
           className={cn(
             'object-contain max-w-[85vw] max-h-[85vh]',
             config.className,

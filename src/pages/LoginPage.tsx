@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, Link, Navigate } from 'react-router-dom';
-import { ShieldCheck, HardHat, Lock, User, ArrowRight, AlertCircle, KeyRound } from 'lucide-react';
+import { ShieldCheck, HardHat, Lock, User, ArrowRight, AlertCircle, KeyRound, Eye, EyeOff } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
+import { ThemeSwitcher } from '@/components/layout/Switchers';
 import { Button, Input, Field } from '@/components/ui';
 import { useAuth } from '@/data/auth';
 import { toast } from '@/components/ui/Toast';
@@ -12,6 +13,7 @@ export function LoginPage() {
 
   const [loginInput, setLoginInput] = useState('');
   const [senhaInput, setSenhaInput] = useState('');
+  const [mostrarSenha, setMostrarSenha] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
 
@@ -54,7 +56,10 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-bg px-4 py-12">
+    <div className="min-h-dvh w-full flex flex-col items-center justify-center bg-bg px-4 py-8 relative">
+      <div className="fixed right-4 top-[calc(env(safe-area-inset-top,0px)+1rem)] z-10">
+        <ThemeSwitcher />
+      </div>
       <div className="w-full max-w-md">
         {/* Card Principal */}
         <div className="rounded-2xl border border-line border-t-4 border-t-brand-solid bg-surface p-7 sm:p-8 shadow-xl">
@@ -71,7 +76,7 @@ export function LoginPage() {
 
           {/* Mensagem de Erro */}
           {erro && (
-            <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-500">
+            <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400">
               <AlertCircle className="size-4 shrink-0 mt-0.5" />
               <span>{erro}</span>
             </div>
@@ -83,6 +88,8 @@ export function LoginPage() {
               <div className="relative">
                 <User className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted pointer-events-none" />
                 <Input
+                  name="username"
+                  autoComplete="username"
                   required
                   autoFocus
                   placeholder="Seu usuário ou e-mail"
@@ -100,7 +107,9 @@ export function LoginPage() {
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted pointer-events-none" />
                 <Input
-                  type="password"
+                  name="password"
+                  type={mostrarSenha ? 'text' : 'password'}
+                  autoComplete="current-password"
                   required
                   placeholder="••••••••"
                   value={senhaInput}
@@ -108,8 +117,16 @@ export function LoginPage() {
                     setSenhaInput(e.target.value);
                     if (erro) setErro(null);
                   }}
-                  className="pl-9"
+                  className="pl-9 pr-10"
                 />
+                <button
+                  type="button"
+                  onClick={() => setMostrarSenha((v) => !v)}
+                  aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted hover:text-fg cursor-pointer"
+                >
+                  {mostrarSenha ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
               </div>
             </Field>
 

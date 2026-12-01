@@ -41,7 +41,13 @@ const dadosVazios = {
       acao: 'Sistema',
       descricao: 'Sistema zerado para início da operação real'
     }
-  ]
+  ],
+  _meta: {
+    updatedAt: {},
+    deletedIds: {},
+    systemResetAt: Date.now(),
+    lastWriteAt: Date.now(),
+  },
 };
 
 async function zerar() {

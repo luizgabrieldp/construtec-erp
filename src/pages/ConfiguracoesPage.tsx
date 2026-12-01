@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   User,
   Users,
@@ -15,10 +15,12 @@ import {
   ShieldCheck,
   HardHat,
   History,
+  Download,
 } from 'lucide-react';
-import { Badge, Button, Card, CardHeader, Field, Input, Select, PageHeader } from '@/components/ui';
+import { Badge, Button, Card, CardHeader, Field, Input, SegmentedTabs, Select, PageHeader } from '@/components/ui';
 import { toast } from '@/components/ui/Toast';
 import { ThemeSwitcher } from '@/components/layout/Switchers';
+import { useQuick } from '@/components/layout/quick';
 import { useAuth } from '@/data/auth';
 import { useData, useErp } from '@/data/store';
 import { useIsAdmin } from '@/hooks';
@@ -29,22 +31,26 @@ import {
   sendNotification,
   testarNotificacaoSegundoPlano,
 } from '@/lib/notifications';
-import { cn } from '@/lib/utils';
 import type { Perfil } from '@/domain/types';
 
 import { AtualizacoesTab } from '@/features/atualizacoes/AtualizacoesTab';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 type TabConfig = 'perfil' | 'empresa' | 'usuarios' | 'notificacoes' | 'atualizacoes';
 
 const TABS_VALIDAS: TabConfig[] = ['perfil', 'empresa', 'usuarios', 'notificacoes', 'atualizacoes'];
 
 export function ConfiguracoesPage() {
-  const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const data = useData();
   const atualizarConfig = useErp((s) => s.atualizarConfig);
-  const { usuarioAtual, usuarios, convites, atualizarPerfil, criarConvite, alternarStatusUsuario, logout } = useAuth();
+  const openQuick = useQuick((s) => s.open);
+  const { usuarioAtual, usuarios, convites, atualizarPerfil, criarConvite, alternarStatusUsuario } = useAuth();
   const isAdmin = useIsAdmin();
 
   const abaInicialParam = searchParams.get('aba') as TabConfig | null;
@@ -100,15 +106,41 @@ export function ConfiguracoesPage() {
   // Estados Meu Perfil
   const [nomePerfil, setNomePerfil] = useState(usuarioAtual?.nome || '');
   const [loginPerfil, setLoginPerfil] = useState(usuarioAtual?.emailOuLogin || '');
+  const [senhaAtual, setSenhaAtual] = useState('');
   const [novaSenha, setNovaSenha] = useState('');
+
+  useEffect(() => {
+    if (usuarioAtual) {
+      setNomePerfil(usuarioAtual.nome);
+      setLoginPerfil(usuarioAtual.emailOuLogin);
+    }
+  }, [usuarioAtual?.id, usuarioAtual?.nome, usuarioAtual?.emailOuLogin]);
 
   // Estados Gerador de Convite
   const [perfilConvite, setPerfilConvite] = useState<Perfil>('encarregado');
   const [ultimoConviteGerado, setUltimoConviteGerado] = useState<string | null>(null);
   const [linkCopiado, setLinkCopiado] = useState(false);
 
-  // Estados Notificações
+  // Estados Notificações & PWA
   const [notifPermissao, setNotifPermissao] = useState(getNotificationPermission());
+  const [installPromptEvent, setInstallPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
+
+  useEffect(() => {
+    const handleBeforeInstall = (event: Event) => {
+      event.preventDefault();
+      setInstallPromptEvent(event as BeforeInstallPromptEvent);
+    };
+    const handleInstalled = () => {
+      setInstallPromptEvent(null);
+      toast('CONSTRUTEC instalado neste dispositivo!', 'success');
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
 
   const handleSalvarPerfil = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,20 +151,20 @@ export function ConfiguracoesPage() {
     const res = await atualizarPerfil({
       nome: nomePerfil,
       emailOuLogin: loginPerfil,
+      senhaAtual: senhaAtual.trim() || undefined,
       senha: novaSenha.trim() || undefined,
     });
     if (!res.ok) {
       toast(res.error || 'Erro ao atualizar perfil.', 'error');
       return;
     }
+    setSenhaAtual('');
     setNovaSenha('');
     toast('Perfil atualizado com sucesso!', 'success');
   };
 
   const handleLogout = () => {
-    logout();
-    toast('Sessão encerrada.');
-    navigate('/login');
+    openQuick('logout');
   };
 
   const handleGerarConvite = () => {
@@ -193,11 +225,28 @@ export function ConfiguracoesPage() {
     }
   };
 
-  const handleTestarNotificacao = () => {
-    sendNotification('CONSTRUTEC ERP - Notificação de Teste', {
+  const handleTestarNotificacao = async () => {
+    let perm = getNotificationPermission();
+    setNotifPermissao(perm);
+    if (perm !== 'granted') {
+      perm = await requestNotificationPermission();
+      setNotifPermissao(perm);
+    }
+    const enviada = await sendNotification('CONSTRUTEC ERP - Notificação de Teste', {
       body: 'O serviço de alertas e lembretes de canteiro está operando normalmente!',
     });
-    toast('Notificação de teste disparada!', 'success');
+    if (enviada) {
+      toast('Notificação de teste disparada!', 'success');
+    } else {
+      toast('Permita as notificações no navegador antes de disparar o teste.', 'error');
+    }
+  };
+
+  const handleInstalarPwa = async () => {
+    if (!installPromptEvent) return;
+    await installPromptEvent.prompt();
+    await installPromptEvent.userChoice.catch(() => null);
+    setInstallPromptEvent(null);
   };
 
   const handleTestarSegundoPlano = async () => {
@@ -226,80 +275,22 @@ export function ConfiguracoesPage() {
       />
 
       {/* Navegação entre Abas */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-line pb-3 mb-6">
-        <button
-          type="button"
-          onClick={() => setAbaAtiva('perfil')}
-          className={cn(
-            'flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer',
-            abaAtiva === 'perfil'
-              ? 'bg-brand text-white shadow-sm shadow-brand/20'
-              : 'bg-surface-2 text-muted hover:text-fg'
-          )}
-        >
-          <User className="size-4" />
-          <span>Meu Perfil</span>
-        </button>
-
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={() => setAbaAtiva('empresa')}
-            className={cn(
-              'flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer',
-              abaAtiva === 'empresa'
-                ? 'bg-brand text-white shadow-sm shadow-brand/20'
-                : 'bg-surface-2 text-muted hover:text-fg'
-            )}
-          >
-            <Building2 className="size-4" />
-            <span>Dados da Empresa</span>
-          </button>
-        )}
-
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={() => setAbaAtiva('usuarios')}
-            className={cn(
-              'flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer',
-              abaAtiva === 'usuarios'
-                ? 'bg-brand text-white shadow-sm shadow-brand/20'
-                : 'bg-surface-2 text-muted hover:text-fg'
-            )}
-          >
-            <Users className="size-4" />
-            <span>Gestão de Usuários & Convites</span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setAbaAtiva('notificacoes')}
-          className={cn(
-            'flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer',
-            abaAtiva === 'notificacoes'
-              ? 'bg-brand text-white shadow-sm shadow-brand/20'
-              : 'bg-surface-2 text-muted hover:text-fg'
-          )}
-        >
-          <Bell className="size-4" />
-          <span>Notificações & PWA</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setAbaAtiva('atualizacoes')}
-          className={cn(
-            'flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer',
-            abaAtiva === 'atualizacoes'
-              ? 'bg-brand text-white shadow-sm shadow-brand/20'
-              : 'bg-surface-2 text-muted hover:text-fg'
-          )}
-        >
-          <History className="size-4" />
-          <span>Atualizações</span>
-        </button>
+      <div className="mb-6">
+        <SegmentedTabs<TabConfig>
+          value={abaAtiva}
+          onChange={setAbaAtiva}
+          items={[
+            { id: 'perfil', label: 'Meu Perfil', icon: <User className="size-4" /> },
+            ...(isAdmin
+              ? [
+                  { id: 'empresa' as TabConfig, label: 'Dados da Empresa', icon: <Building2 className="size-4" /> },
+                  { id: 'usuarios' as TabConfig, label: 'Gestão de Usuários & Convites', icon: <Users className="size-4" /> },
+                ]
+              : []),
+            { id: 'notificacoes', label: 'Notificações & PWA', icon: <Bell className="size-4" /> },
+            { id: 'atualizacoes', label: 'Atualizações', icon: <History className="size-4" /> },
+          ]}
+        />
       </div>
 
       {/* CONTEÚDO DAS ABAS */}
@@ -352,19 +343,28 @@ export function ConfiguracoesPage() {
                 />
               </Field>
 
-              <Field label="Nova Senha (deixe em branco para manter a atual)">
+              <Field label="Senha Atual (necessária para alterar login ou senha)">
                 <Input
                   type="password"
+                  autoComplete="current-password"
+                  value={senhaAtual}
+                  onChange={(e) => setSenhaAtual(e.target.value)}
+                  placeholder="Informe sua senha atual se for alterar login ou senha"
+                />
+              </Field>
+
+              <Field label="Nova Senha (mínimo 8 caracteres; deixe em branco para manter a atual)">
+                <Input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
                   value={novaSenha}
                   onChange={(e) => setNovaSenha(e.target.value)}
                   placeholder="Nova senha (opcional)"
                 />
               </Field>
 
-              <div className="pt-2 flex items-center justify-between">
-                <Button type="button" variant="danger" icon={<LogOut className="size-4" />} onClick={handleLogout}>
-                  Sair do Sistema
-                </Button>
+              <div className="pt-2 flex items-center justify-end">
                 <Button type="submit">Salvar Alterações</Button>
               </div>
             </form>
@@ -619,7 +619,7 @@ export function ConfiguracoesPage() {
 
       {/* ABA 3: NOTIFICAÇÕES & PWA */}
       {abaAtiva === 'notificacoes' && (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="space-y-6">
           {/* Status e Controles de Notificação */}
           <Card>
             <CardHeader
@@ -684,58 +684,91 @@ export function ConfiguracoesPage() {
             </div>
           </Card>
 
-          {/* Card Explicativo: Notificações no Celular e Segundo Plano (iOS & Android) */}
-          <Card className="lg:col-span-2 border-brand/30 bg-surface">
+          {/* Card Consolidado: Notificações no Celular & Instalação como Aplicativo (PWA) */}
+          <Card className="border-brand/30 bg-surface">
             <CardHeader
-              title="Notificações no Celular e Segundo Plano (iOS & Android)"
-              subtitle="Instruções para receber alertas nativos e lembretes com a tela bloqueada ou app em segundo plano"
-              action={<Bell className="size-5 text-brand" />}
+              title="Notificações em Segundo Plano & Instalação como App (PWA)"
+              subtitle="Configure o aplicativo no celular ou computador para receber alertas nativos com a tela bloqueada"
+              action={<Smartphone className="size-5 text-brand" />}
             />
             <div className="p-5 space-y-4 text-xs">
-              <div className="grid gap-4 md:grid-cols-2">
+              {installPromptEvent && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
+                  <div className="space-y-0.5">
+                    <div className="font-semibold text-fg flex items-center gap-1.5">
+                      <Download className="size-4 text-emerald-600 dark:text-emerald-400" />
+                      <span>Instalação direta disponível neste dispositivo</span>
+                    </div>
+                    <p className="text-[11px] text-muted">
+                      Instale o CONSTRUTEC como aplicativo independente para acesso rápido e melhor entrega de notificações.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    onClick={handleInstalarPwa}
+                    icon={<Download className="size-4" />}
+                    className="w-full sm:w-auto shrink-0"
+                  >
+                    Instalar Aplicativo
+                  </Button>
+                </div>
+              )}
+
+              <div className="grid gap-4 md:grid-cols-3">
                 {/* iPhone / iOS */}
                 <div className="rounded-xl border border-line bg-surface-2/60 p-4 space-y-2.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 font-bold text-fg">
                       <Smartphone className="size-4 text-brand" />
-                      <span>No iPhone e iPad (Apple iOS)</span>
+                      <span>iPhone / iPad (iOS)</span>
                     </div>
-                    <Badge tone="amber" className="text-[10px]">Requisito Apple</Badge>
+                    <Badge tone="amber" className="text-[10px]">Safari PWA</Badge>
                   </div>
                   <p className="text-muted leading-relaxed">
-                    A Apple exige que o aplicativo seja <strong>adicionado à Tela de Início (PWA)</strong> para receber notificações com a tela bloqueada ou app em segundo plano.
+                    No iOS (16.4+), alertas com tela bloqueada exigem instalar o app na Tela de Início pelo Safari.
                   </p>
-                  <div className="rounded-lg bg-surface border border-line p-2.5 text-[11px] text-muted space-y-1">
-                    <p className="font-semibold text-fg">Como habilitar no iOS:</p>
-                    <ol className="list-decimal list-inside space-y-0.5">
-                      <li>Abra o CONSTRUTEC no <strong>Safari</strong> (requer iOS 16.4 ou superior).</li>
-                      <li>Toque no botão <strong>Compartilhar</strong> (quadrado com seta para cima).</li>
-                      <li>Role para baixo e selecione <strong>"Adicionar à Tela de Início"</strong>.</li>
-                      <li>Abra o aplicativo pelo ícone criado na tela inicial e autorize as notificações.</li>
-                    </ol>
-                  </div>
+                  <ol className="list-decimal list-inside text-[11px] text-muted space-y-1">
+                    <li>Abra o link no <strong>Safari</strong> e toque em <strong>Compartilhar</strong>.</li>
+                    <li>Selecione <strong>"Adicionar à Tela de Início"</strong>.</li>
+                    <li>Abra o app pelo ícone instalado e autorize os avisos.</li>
+                  </ol>
                 </div>
 
                 {/* Android / Chrome */}
                 <div className="rounded-xl border border-line bg-surface-2/60 p-4 space-y-2.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 font-bold text-fg">
                       <Smartphone className="size-4 text-emerald-500" />
-                      <span>No Android (Google Chrome & Edge)</span>
+                      <span>Android (Chrome / Edge)</span>
                     </div>
                     <Badge tone="green" className="text-[10px]">Suporte Nativo</Badge>
                   </div>
                   <p className="text-muted leading-relaxed">
-                    No Android, o sistema entrega notificações em segundo plano através do Service Worker, tanto no navegador quanto no aplicativo instalado.
+                    O Android entrega alertas Web Push pelo Service Worker mesmo com navegador fechado ou app em segundo plano.
                   </p>
-                  <div className="rounded-lg bg-surface border border-line p-2.5 text-[11px] text-muted space-y-1">
-                    <p className="font-semibold text-fg">Como habilitar no Android:</p>
-                    <ol className="list-decimal list-inside space-y-0.5">
-                      <li>Clique em <strong>"Solicitar Permissão"</strong> acima e autorize os avisos.</li>
-                      <li>Para melhor estabilidade, toque nos 3 pontos e escolha <strong>"Instalar aplicativo"</strong>.</li>
-                      <li>Garanta que as notificações do navegador não estejam em modo de economia restrita de bateria.</li>
-                    </ol>
+                  <ol className="list-decimal list-inside text-[11px] text-muted space-y-1">
+                    <li>Toque em <strong>"Solicitar Permissão"</strong> acima e autorize.</li>
+                    <li>No menu do Chrome (3 pontos), toque em <strong>"Instalar aplicativo"</strong>.</li>
+                    <li>Evite restrição agressiva de bateria para o navegador.</li>
+                  </ol>
+                </div>
+
+                {/* Desktop */}
+                <div className="rounded-xl border border-line bg-surface-2/60 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-bold text-fg">
+                      <Globe className="size-4 text-sky-500" />
+                      <span>Computador (Mac / Windows)</span>
+                    </div>
+                    <Badge tone="blue" className="text-[10px]">Desktop App</Badge>
                   </div>
+                  <p className="text-muted leading-relaxed">
+                    Receba alertas mesmo com a aba fechada e abra o sistema em janela própria.
+                  </p>
+                  <ol className="list-decimal list-inside text-[11px] text-muted space-y-1">
+                    <li>Clique no ícone de instalação na barra de endereço do Chrome/Edge.</li>
+                    <li>Mantenha as notificações do navegador autorizadas no sistema operacional.</li>
+                  </ol>
                 </div>
               </div>
 
@@ -747,7 +780,7 @@ export function ConfiguracoesPage() {
                     <span>Testar Notificação em Segundo Plano</span>
                   </div>
                   <p className="text-[11px] text-muted">
-                    Clique no botão para agendar um alerta em 3 segundos. Em seguida, bloqueie a tela do celular ou alterne para outro aplicativo para ver o alerta chegar.
+                    Agenda um alerta em 3 segundos via Service Worker. Bloqueie a tela ou mude de janela para validar o recebimento.
                   </p>
                 </div>
 
@@ -758,51 +791,6 @@ export function ConfiguracoesPage() {
                 >
                   Testar Notificação Agora
                 </Button>
-              </div>
-            </div>
-          </Card>
-
-          {/* Guia de Instalação PWA */}
-          <Card className="lg:col-span-2">
-            <CardHeader
-              title="Instalação como Aplicativo (PWA)"
-              subtitle="Instale o CONSTRUTEC direto na tela inicial do celular ou no desktop sem precisar de loja"
-              action={<Smartphone className="size-5 text-sky-500" />}
-            />
-            <div className="p-5 space-y-4 text-xs">
-              <div className="rounded-xl border border-line p-3.5 space-y-1.5">
-                <div className="font-semibold text-fg flex items-center gap-1.5">
-                  <Smartphone className="size-4 text-brand" />
-                  <span>No Celular (Android / Chrome):</span>
-                </div>
-                <ol className="list-decimal list-inside text-muted space-y-1">
-                  <li>Abra o link do sistema no Google Chrome.</li>
-                  <li>Toque no menu de 3 pontos no canto superior direito.</li>
-                  <li>Selecione <strong>"Instalar aplicativo"</strong> ou <strong>"Adicionar à tela inicial"</strong>.</li>
-                </ol>
-              </div>
-
-              <div className="rounded-xl border border-line p-3.5 space-y-1.5">
-                <div className="font-semibold text-fg flex items-center gap-1.5">
-                  <Smartphone className="size-4 text-brand" />
-                  <span>No iPhone / iPad (iOS Safari):</span>
-                </div>
-                <ol className="list-decimal list-inside text-muted space-y-1">
-                  <li>Abra o link do sistema no Safari.</li>
-                  <li>Toque no botão de <strong>Compartilhar</strong> (ícone de quadrado com seta para cima).</li>
-                  <li>Role para baixo e selecione <strong>"Adicionar à Tela de Início"</strong>.</li>
-                </ol>
-              </div>
-
-              <div className="rounded-xl border border-line p-3.5 space-y-1.5">
-                <div className="font-semibold text-fg flex items-center gap-1.5">
-                  <Globe className="size-4 text-brand" />
-                  <span>No Computador (Chrome / Edge / Mac / Windows):</span>
-                </div>
-                <ol className="list-decimal list-inside text-muted space-y-1">
-                  <li>Clique no ícone de monitor/instalar na barra de endereço do navegador.</li>
-                  <li>Clique em <strong>"Instalar"</strong> para abrir como janela independente.</li>
-                </ol>
               </div>
             </div>
           </Card>

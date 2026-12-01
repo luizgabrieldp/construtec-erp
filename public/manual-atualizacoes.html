@@ -6,14 +6,60 @@
   <title>Manual de Novidades e Atualizações — CONSTRUTEC</title>
   <style>
     :root {
-      --brand: #FF6B00;
-      --brand-dark: #E05300;
+      --brand: #C94600;
+      --brand-dark: #A63A00;
       --bg: #F8FAFC;
       --surface: #FFFFFF;
       --line: #E2E8F0;
       --fg: #0F172A;
       --muted: #475569;
       --card-bg: #F1F5F9;
+      --tip-bg: #F8FAFC;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0D141C;
+        --surface: #111A24;
+        --line: #233242;
+        --fg: #F1F5F9;
+        --muted: #94A3B8;
+        --card-bg: #172330;
+        --tip-bg: #172330;
+      }
+
+      .btn-secondary {
+        background: var(--surface);
+        color: var(--fg);
+        border-color: var(--line);
+      }
+
+      .badge-doc {
+        background: rgba(201, 70, 0, 0.16);
+        color: #FB923C;
+        border-color: rgba(251, 146, 60, 0.35);
+      }
+
+      .intro-box {
+        background: rgba(16, 185, 129, 0.12);
+        border-color: rgba(16, 185, 129, 0.35);
+      }
+
+      .intro-box h2 {
+        color: #6EE7B7;
+      }
+
+      .intro-box p {
+        color: #A7F3D0;
+      }
+
+      .section-card {
+        background: var(--surface);
+      }
+
+      .section-header {
+        background: var(--card-bg);
+      }
     }
 
     * {
@@ -235,7 +281,7 @@
     }
 
     .highlight-tip {
-      background: #F8FAFC;
+      background: var(--tip-bg);
       border-left: 3px solid var(--brand);
       padding: 10px 14px;
       border-radius: 0 8px 8px 0;
@@ -260,8 +306,19 @@
 
     /* Regras de Impressão */
     @media print {
+      :root {
+        --bg: #FFFFFF;
+        --surface: #FFFFFF;
+        --line: #CBD5E1;
+        --fg: #0F172A;
+        --muted: #475569;
+        --card-bg: #F1F5F9;
+        --tip-bg: #F8FAFC;
+      }
+
       body {
         background: #fff;
+        color: #0F172A;
         padding: 0;
       }
 
@@ -272,14 +329,20 @@
       .container {
         border: none;
         box-shadow: none;
+        background: #fff;
         padding: 0;
         max-width: 100%;
       }
 
       .section-card {
+        background: #fff;
         border: 1px solid #CBD5E1;
         break-inside: avoid;
         margin-bottom: 20px;
+      }
+
+      .section-header {
+        background: #F8FAFC;
       }
 
       .header {
@@ -306,7 +369,10 @@
         <p>Sistema Construtec de Gestão de Obras e Folha de Pagamento</p>
         <span class="badge-doc">Versão Simplificada para o Cliente</span>
       </div>
-      <img src="/logo-completo-trim.png" alt="CONSTRUTEC" class="header-logo" onerror="this.style.display='none'">
+      <picture>
+        <source srcset="/logo-completo-dark-trim.png" media="(prefers-color-scheme: dark)">
+        <img src="/logo-completo-trim.png" alt="CONSTRUTEC" class="header-logo" onerror="this.style.display='none'">
+      </picture>
     </header>
 
     <!-- Caixa de Boas-vindas -->
@@ -396,8 +462,8 @@
           Agora existe a opção de <strong>Excluir</strong> definitivamente nomes que foram criados apenas para teste, deixando sua lista de equipe limpa.
         </p>
         <ul class="steps-list">
-          <li>Na tabela de colaboradores da página <strong>Equipe</strong>, clique no botão vermelho <strong>Excluir</strong> ao lado de Editar e Desativar.</li>
-          <li><strong>Se foi um usuário de teste (sem histórico financeiro):</strong> Uma janela de confirmação se abrirá e você poderá apagá-lo definitivamente com 1 clique.</li>
+          <li>Na tabela ou card de colaboradores da página <strong>Equipe</strong>, clique em <strong>Editar</strong> (ou <strong>Abrir Ficha</strong>) e role até o rodapé do modal para acessar o botão protegido <strong>Excluir</strong>.</li>
+          <li><strong>Se foi um usuário de teste (sem histórico financeiro):</strong> Uma janela de confirmação se abrirá e você poderá apagá-lo definitivamente após confirmar.</li>
           <li><strong>Se for um profissional com pagamentos ou folhas já fechadas:</strong> O sistema exibirá um aviso de proteção e não permitirá apagar, sugerindo que você apenas o <strong>Desative</strong>. Isso garante que nenhum relatório financeiro antigo seja danificado ou perca informações de valores pagos!</li>
         </ul>
         <div class="highlight-tip">

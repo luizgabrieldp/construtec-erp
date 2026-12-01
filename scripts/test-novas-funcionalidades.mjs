@@ -32,8 +32,16 @@ try {
     'Todas as versões no histórico devem ser a partir da v1.7.0'
   );
 
-  const v201 = ATUALIZACOES_SISTEMA[0];
-  assert.equal(v201.versao, 'v2.0.1', 'A versão mais recente deve ser v2.0.1');
+  const v210 = ATUALIZACOES_SISTEMA[0];
+  assert.equal(v210.versao, 'v2.1.0', 'A versão mais recente deve ser v2.1.0');
+  assert.ok(v210.titulo.includes('Web Push'), 'Título da v2.1.0 deve mencionar Web Push');
+  assert.ok(v210.descricao.length > 50, 'Descrição da v2.1.0 deve ser detalhada');
+  assert.ok(v210.mudancas.length >= 4, 'v2.1.0 deve listar as mudanças detalhadas');
+  assert.ok(v210.passosVisuais.length >= 3, 'v2.1.0 deve conter passos ilustrados');
+
+  const v201 = ATUALIZACOES_SISTEMA.find((r) => r.versao === 'v2.0.1');
+  assert.ok(v201, 'v2.0.1 deve estar presente no histórico');
+  assert.equal(v201.versao, 'v2.0.1', 'A versão deve ser v2.0.1');
   assert.ok(v201.titulo.includes('Web Push'), 'Título da v2.0.1 deve mencionar Web Push');
   assert.ok(v201.descricao.length > 50, 'Descrição da v2.0.1 deve ser detalhada');
   assert.ok(v201.mudancas.length >= 4, 'v2.0.1 deve listar as mudanças detalhadas');
@@ -126,12 +134,13 @@ try {
     'ConfiguracoesPage deve iniciar em perfil por padrão e aceitar seleção via abaInicial'
   );
 
-  // Verificar presença dos botões das abas no JSX
-  const idxBtnAtualizacoes = configCode.indexOf("setAbaAtiva('atualizacoes')");
-  const idxBtnPerfil = configCode.indexOf("setAbaAtiva('perfil')");
+  // Verificar presença de SegmentedTabs e das abas "perfil" e "atualizacoes" no JSX
+  assert.ok(configCode.includes('<SegmentedTabs<TabConfig>'), 'ConfiguracoesPage deve usar SegmentedTabs');
+  const idxBtnAtualizacoes = configCode.indexOf("id: 'atualizacoes'");
+  const idxBtnPerfil = configCode.indexOf("id: 'perfil'");
   assert.ok(
     idxBtnAtualizacoes !== -1 && idxBtnPerfil !== -1,
-    'Botões das abas "Perfil" e "Atualizações" devem existir em ConfiguracoesPage'
+    'Abas "perfil" e "atualizacoes" devem existir em ConfiguracoesPage'
   );
 
   assert.ok(
@@ -327,8 +336,14 @@ try {
 
   const notifCode = readFileSync(resolve('src/lib/notifications.ts'), 'utf-8');
   assert.ok(notifCode.includes('usuarioAtual'), 'notifications.ts deve obter usuarioAtual para filtrar lembretes');
-  assert.ok(notifCode.includes('isParaTodos'), 'notifications.ts deve verificar tarefas para todos');
-  assert.ok(notifCode.includes('isAtribuidaAEle'), 'notifications.ts deve verificar se a tarefa foi atribuída ao usuário');
+  assert.ok(
+    notifCode.includes("destinatarioTipo === 'todos'") && notifCode.includes('isTarefaRelevanteParaUsuario'),
+    'notifications.ts deve verificar tarefas para todos',
+  );
+  assert.ok(
+    notifCode.includes('isTarefaNotificavelParaUsuario') && notifCode.includes('t.destinatarioId === usuarioAtual.id'),
+    'notifications.ts deve verificar se a tarefa foi atribuída ao usuário',
+  );
 
   const tarefasPageCode = readFileSync(resolve('src/pages/TarefasPage.tsx'), 'utf-8');
   assert.ok(tarefasPageCode.includes('Para todos'), 'TarefasPage deve exibir tag Para todos');
@@ -356,7 +371,7 @@ try {
   assert.ok(popoverCode.includes('excluirTarefa'), 'NotificacoesPopover deve implementar excluirTarefa');
   assert.ok(tarefasPageCode.includes('diasAtraso'), 'TarefasPage deve calcular e exibir diasAtraso');
   assert.ok(configCode.includes('Testar Notificação Agora'), 'ConfiguracoesPage deve conter botão Testar Notificação Agora');
-  assert.ok(configCode.includes('adicionado à Tela de Início'), 'ConfiguracoesPage deve explicar exigência do iOS');
+  assert.ok(configCode.includes('Adicionar à Tela de Início'), 'ConfiguracoesPage deve explicar exigência do iOS');
   const swCode = readFileSync(resolve('public/sw.js'), 'utf-8');
   assert.ok(swCode.includes('periodicsync'), 'Service Worker deve suportar periodicsync');
   assert.ok(swCode.includes('vibrate'), 'Service Worker deve incluir vibração nas notificações');

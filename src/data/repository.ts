@@ -651,19 +651,6 @@ class FirestoreRepository implements ErpRepository {
       document.addEventListener('visibilitychange', handleOnlineOrVisible);
     }
 
-    // 5. Heartbeat leve periódico (~25s) enquanto a aba estiver visível para medir latência real e garantir sincronia
-    const heartbeatId =
-      typeof window !== 'undefined' && typeof window.setInterval === 'function'
-        ? window.setInterval(() => {
-            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-            if (!navegadorOnline()) {
-              atualizarSyncStatus({ online: false });
-              return;
-            }
-            void this.forcarSincronizacaoAgora();
-          }, 25000)
-        : null;
-
     return () => {
       this.listeners.delete(onExternalChange);
       unsubscribeFirestore();
@@ -676,9 +663,6 @@ class FirestoreRepository implements ErpRepository {
       }
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleOnlineOrVisible);
-      }
-      if (heartbeatId !== null && typeof window !== 'undefined' && typeof window.clearInterval === 'function') {
-        window.clearInterval(heartbeatId);
       }
     };
   }

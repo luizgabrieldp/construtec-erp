@@ -28,6 +28,82 @@ export interface ReleaseVersao {
 
 export const ATUALIZACOES_SISTEMA: ReleaseVersao[] = [
   {
+    versao: 'v2.1.0',
+    dataPublicacao: '01 de Dezembro de 2026 às 05:15',
+    dataIso: '2026-12-01T08:15:00Z',
+    titulo: 'Web Push Real em Segundo Plano, Privacidade de Tarefas, Cards Mobile & Refinamento Visual Moderno',
+    descricao:
+      'Revisão completa de engenharia, segurança e experiência de uso da plataforma: Web Push real com agendamento contínuo no servidor, privacidade rigorosa nas tarefas pessoais, cards responsivos para Equipe e Folha no celular e modais na Top Layer.',
+    tags: ['Novo', 'Melhoria', 'Correção'],
+    mudancas: [
+      {
+        tag: 'Novo',
+        texto: 'Web Push real com rotina automática contínua (cron a cada 10 minutos + resumo matinal às 07:30)',
+        detalhe:
+          'Coleções unificadas na nuvem (erp/dados, erp/push_subscriptions e erp/push_disparos) garantem entrega com idempotência sem repetição mesmo com navegador ou app fechado.',
+      },
+      {
+        tag: 'Correção',
+        texto: 'Privacidade e segmentação real de Tarefas ("Apenas para mim" vs. Delegadas)',
+        detalhe:
+          'Lembretes privados ("Apenas para mim") ficam estritamente restritos ao criador; tarefas delegadas notificam apenas o destinatário sem perda de acompanhamento na lista.',
+      },
+      {
+        tag: 'Melhoria',
+        texto: 'Blindagem de segurança, limpeza ao sair e persistência completa de Dados da Empresa',
+        detalhe:
+          'Removida chave VAPID hardcoded, endpoints validados contra SSRF, logout protegido limpa cache/Push no dispositivo compartilhado e empresaDetalhes sincroniza em múltiplos aparelhos.',
+      },
+      {
+        tag: 'Melhoria',
+        texto: 'Experiência mobile aprimorada com Cards para Equipe/Folha, desmarcar presença e confirmação de fase',
+        detalhe:
+          'Tocar novamente na presença ativa [1 | ½ | F] retorna para Pendente; confirmação ao mudar fase da obra evita toques acidentais; abas SegmentedTabs unificadas e seleção de texto liberada em modais.',
+      },
+      {
+        tag: 'Melhoria',
+        texto: 'Interface moderna com contrastes WCAG AA, Toasts na Top Layer e limpeza de pacotes/ativos legados',
+        detalhe:
+          'Adicionado tailwind-merge no helper cn(), Toaster em Top Layer (com ação Desfazer ao inativar colaborador), manifest PWA com orientação livre e remoção de gráficos/imagens órfãos.',
+      },
+    ],
+    passosVisuais: [
+      {
+        passo: 1,
+        titulo: 'Alertas Web Push às 07:30 e no Horário Exato',
+        descricao:
+          'Com as notificações ativadas em Configurações, o servidor dispara automaticamente o resumo matinal às 07:30 nos dias úteis e os lembretes pontuais de tarefas mesmo fora do app.',
+        icone: 'Bell',
+        ondeEncontrar: 'Menu lateral -> Configurações -> Notificações & PWA',
+        dica: 'No iPhone/iPad, lembre-se de adicionar o app à Tela de Início pelo Safari antes de autorizar os avisos.',
+      },
+      {
+        passo: 2,
+        titulo: 'Privacidade Total em Lembretes Pessoais',
+        descricao:
+          'Tarefas marcadas como "Apenas para mim" aparecem exclusivamente para o próprio autor tanto na página de Tarefas quanto no widget do Dashboard e no sino de notificações.',
+        icone: 'Shield',
+        ondeEncontrar: 'Tarefas & Lembretes -> Nova Tarefa',
+      },
+      {
+        passo: 3,
+        titulo: 'Desmarcar Presença e Usar Cards Mobile na Equipe e Folha',
+        descricao:
+          'Na grade de frequência, clique novamente no botão ativo (1, ½ ou F) para limpar a marcação e voltar o colaborador para Pendente. No celular, Equipe e Folha exibem cartões táteis sem precisar rolar tabelas largas.',
+        icone: 'Smartphone',
+        ondeEncontrar: 'Equipe & Presença / Folha de Pagamento',
+      },
+      {
+        passo: 4,
+        titulo: 'Recibos com Chave Pix e Confirmação de Fase da Obra',
+        descricao:
+          'Os recibos individuais e exportações CSV da Folha agora incluem Telefone e Chave Pix do colaborador, e a troca de fase da obra pede confirmação rápida antes de gravar.',
+        icone: 'CheckCircle2',
+        ondeEncontrar: 'Folha de Pagamento / Dashboard & Obras',
+      },
+    ],
+  },
+  {
     versao: 'v2.0.1',
     dataPublicacao: '13 de Novembro de 2026 às 00:28',
     dataIso: '2026-11-13T03:28:00Z',

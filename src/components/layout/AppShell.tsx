@@ -1,14 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate, Navigate } from 'react-router-dom';
-import { Menu, LogOut, X } from 'lucide-react';
+import { Menu, LogOut, X, AlertTriangle, RefreshCw } from 'lucide-react';
 import { Sidebar, NavList } from './Sidebar';
 import { UserInfoCard, ThemeSwitcher } from './Switchers';
 import { NotificacoesPopover } from './NotificacoesPopover';
 import { useQuick } from './quick';
 import { Logo } from '@/components/brand/Logo';
 import { Button } from '@/components/ui';
-import { acquireScrollLock, releaseScrollLock } from '@/components/ui/Dialog';
-import { Toaster } from '@/components/ui/Toast';
+import { Dialog, acquireScrollLock, releaseScrollLock } from '@/components/ui/Dialog';
+import { toast } from '@/components/ui/Toast';
 import { NAV, navDoPerfil, podeAcessar } from '@/app/nav';
 import { useUi } from '@/data/ui';
 import { useAuth } from '@/data/auth';
@@ -51,7 +51,7 @@ function SyncStatusBadge() {
 
   if (!online) {
     const labelOffline =
-      pendingCount > 0 ? `Offline • ${pendingCount} pendente(s)` : 'Offline • Salvo local';
+      pendingCount > 0 ? `Offline • ${pendingCount} pend.` : 'Offline • Local';
 
     return (
       <button
@@ -59,12 +59,13 @@ function SyncStatusBadge() {
         onClick={() => void forcarSincronizacaoAgora()}
         title={`${labelOffline}. Sem conexão no momento — suas edições estão salvas neste aparelho e subirão automaticamente assim que a internet voltar.`}
         aria-label={labelOffline}
-        className="inline-flex size-7 items-center justify-center rounded-full hover:bg-amber-500/10 active:scale-95 transition-all cursor-pointer shrink-0"
+        className="inline-flex h-11 sm:h-9 px-2.5 sm:px-2.5 items-center justify-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-[11px] font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 active:scale-95 transition-all cursor-pointer shrink-0"
       >
         <span className="relative flex size-2.5 shrink-0">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
-          <span className="relative inline-flex size-2.5 rounded-full bg-amber-500 ring-4 ring-amber-500/20" />
+          <span className="relative inline-flex size-2.5 rounded-full bg-amber-500" />
         </span>
+        <span className="whitespace-nowrap">{labelOffline}</span>
       </button>
     );
   }
@@ -76,9 +77,10 @@ function SyncStatusBadge() {
         onClick={() => void forcarSincronizacaoAgora()}
         title="Sincronizando e mesclando alterações em tempo real com a nuvem..."
         aria-label="Sincronizando..."
-        className="inline-flex size-7 items-center justify-center rounded-full hover:bg-brand/10 active:scale-95 transition-all cursor-pointer shrink-0"
+        className="inline-flex h-11 sm:h-9 px-2.5 sm:w-9 sm:px-0 items-center justify-center gap-1.5 rounded-full hover:bg-brand/10 active:scale-95 transition-all cursor-pointer shrink-0"
       >
         <span className="inline-flex size-2.5 shrink-0 rounded-full bg-brand animate-pulse ring-4 ring-brand/20" />
+        <span className="text-[11px] font-semibold text-brand sm:hidden">Sincronizando</span>
       </button>
     );
   }
@@ -91,7 +93,7 @@ function SyncStatusBadge() {
       onClick={() => void forcarSincronizacaoAgora()}
       title={`Online • ${msTexto}. Conectado em tempo real com a nuvem. Clique para verificar a latência e sincronizar agora.`}
       aria-label={`Online • ${msTexto}`}
-      className="inline-flex size-7 items-center justify-center rounded-full hover:bg-emerald-500/10 active:scale-95 transition-all cursor-pointer shrink-0"
+      className="inline-flex size-11 sm:size-9 items-center justify-center rounded-full hover:bg-emerald-500/10 active:scale-95 transition-all cursor-pointer shrink-0"
     >
       <span className="inline-flex size-2.5 shrink-0 rounded-full bg-emerald-500 ring-4 ring-emerald-500/20" />
     </button>
@@ -153,8 +155,8 @@ function Topbar() {
 
 function MobileDrawer() {
   const openMenu = useQuick((s) => s.menu);
+  const openQuick = useQuick((s) => s.open);
   const close = useQuick((s) => s.close);
-  const logout = useAuth((s) => s.logout);
   const data = useData();
   const subtituloEmpresa = data.config.empresaDetalhes?.cidadeUf || data.config.empresaDetalhes?.cidade || data.config.empresa || 'CONSTRUTEC';
   const touchStartX = useRef<number | null>(null);
@@ -203,6 +205,7 @@ function MobileDrawer() {
       style={{
         transitionDelay: openMenu ? '0ms' : '300ms',
       }}
+      inert={!openMenu}
       aria-hidden={!openMenu}
     >
       {/* Backdrop escurecido suave e com blur */}
@@ -265,11 +268,11 @@ function MobileDrawer() {
         <div className="border-t border-line p-4 shrink-0 bg-surface flex flex-col gap-2 relative z-10">
           <Button
             variant="ghost"
-            className="w-full text-red-500 hover:bg-red-500/10 justify-start text-xs font-semibold py-3"
+            className="w-full text-red-600 dark:text-red-400 hover:bg-red-500/10 justify-start text-xs font-semibold py-3"
             icon={<LogOut className="size-4" />}
             onClick={() => {
               close('menu');
-              logout();
+              openQuick('logout');
             }}
           >
             Sair da Conta (Logout)
@@ -280,8 +283,86 @@ function MobileDrawer() {
   );
 }
 
+function ConfirmarLogoutDialog() {
+  const aberto = useQuick((s) => s.logout);
+  const close = useQuick((s) => s.close);
+  const logout = useAuth((s) => s.logout);
+  const navigate = useNavigate();
+  const { online, pendingCount } = useSyncStatus();
+  const [sincronizando, setSincronizando] = useState(false);
+
+  const encerrarAgora = () => {
+    close('logout');
+    logout();
+    toast('Sessão encerrada.');
+    navigate('/login');
+  };
+
+  const sincronizarAntes = async () => {
+    setSincronizando(true);
+    try {
+      await forcarSincronizacaoAgora();
+      toast('Sincronização concluída! Agora você pode sair com segurança.', 'success');
+    } finally {
+      setSincronizando(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={aberto}
+      onClose={() => close('logout')}
+      title="Sair da Conta"
+      subtitle="Confirme antes de encerrar sua sessão neste aparelho"
+    >
+      <div className="space-y-4 text-sm">
+        {pendingCount > 0 ? (
+          <div className="rounded-xl border border-red-500/35 bg-red-500/10 p-3.5 text-xs text-red-700 dark:text-red-300 flex items-start gap-2.5">
+            <AlertTriangle className="size-5 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+            <div className="space-y-1">
+              <p className="font-bold">
+                Existem {pendingCount} alteração(ões) salva(s) offline ainda não enviadas para a nuvem!
+              </p>
+              <p>
+                {online
+                  ? 'Clique em "Sincronizar antes de sair" para enviar seus lançamentos antes de encerrar a sessão.'
+                  : 'Você está sem internet agora. Se sair da conta neste momento, os dados locais não sincronizados serão apagados deste aparelho.'}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <p className="text-muted">
+            Deseja realmente sair da sua conta agora? Ao sair, os dados armazenados em cache e notificações deste aparelho serão limpos.
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" onClick={() => close('logout')}>
+            Cancelar
+          </Button>
+          {pendingCount > 0 && online && (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={sincronizando}
+              onClick={sincronizarAntes}
+              icon={<RefreshCw className={cn('size-4', sincronizando && 'animate-spin')} />}
+            >
+              {sincronizando ? 'Sincronizando...' : 'Sincronizar antes de sair'}
+            </Button>
+          )}
+          <Button type="button" variant="danger" onClick={encerrarAgora} icon={<LogOut className="size-4" />}>
+            {pendingCount > 0 ? 'Sair Mesmo Assim' : 'Sim, Sair da Conta'}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 export function AppShell() {
   useAtalhos();
+  const navigate = useNavigate();
   const { pathname } = useLocation();
   const usuarioAtual = useAuth((s) => s.usuarioAtual);
   const perfilEfetivo = usuarioAtual?.perfil ?? 'encarregado';
@@ -298,6 +379,18 @@ export function AppShell() {
     const cancelar = iniciarVerificadorTarefas(60000, usuarioAtual.id);
     return cancelar;
   }, [usuarioAtual?.id]);
+
+  // Navegação fluida SPA ao clicar em notificações Web Push (sem recarregar a janela inteira)
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'NAVIGATE' && typeof event.data?.url === 'string') {
+        navigate(event.data.url);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, [navigate]);
 
   if (!usuarioAtual) {
     return <Navigate to="/login" replace />;
@@ -322,7 +415,7 @@ export function AppShell() {
         </main>
       </div>
       <MobileDrawer />
-      <Toaster />
+      <ConfirmarLogoutDialog />
     </div>
   );
 }

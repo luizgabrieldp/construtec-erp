@@ -8,12 +8,12 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
-import { Badge, Button, Progress } from '@/components/ui';
+import { Badge, Button, Field, Input, Progress, Select } from '@/components/ui';
 import { toast } from '@/components/ui/Toast';
 import { useErp, useData } from '@/data/store';
 import { useIsAdmin } from '@/hooks';
-import type { ServicoEmpreitada } from '@/domain/types';
-import { LABEL_STATUS_SERVICO } from '@/domain/labels';
+import type { FormaPagamento, ServicoEmpreitada } from '@/domain/types';
+import { LABEL_FORMA_PAGAMENTO, LABEL_STATUS_SERVICO } from '@/domain/labels';
 import { fmtBRL, fmtDate, fmtPct } from '@/lib/format';
 
 interface DetalhesServicoDialogProps {
@@ -31,6 +31,14 @@ export function DetalhesServicoDialog({
   const isAdmin = useIsAdmin();
   const mutate = useErp((s) => s.mutate);
   const [confirmandoCancelamento, setConfirmandoCancelamento] = useState(false);
+  const [parcelaBaixa, setParcelaBaixa] = useState<{
+    etapaId: string;
+    contaId?: string;
+    descricao: string;
+    valor: number;
+  } | null>(null);
+  const [baixaData, setBaixaData] = useState(() => new Date().toISOString().slice(0, 10));
+  const [baixaForma, setBaixaForma] = useState<FormaPagamento>('pix');
 
   if (!servico) return null;
 
@@ -73,12 +81,25 @@ export function DetalhesServicoDialog({
     toast(`Status do serviço alterado para: ${LABEL_STATUS_SERVICO[novoStatus]}`);
   };
 
-  const liquidarParcelaRapida = (etapaId: string, contaId?: string) => {
-    if (!isAdmin) return;
+  const abrirModalBaixaParcela = (etapa: ServicoEmpreitada['etapas'][number]) => {
+    setBaixaData(new Date().toISOString().slice(0, 10));
+    setBaixaForma('pix');
+    setParcelaBaixa({
+      etapaId: etapa.id,
+      contaId: etapa.contaPagarId,
+      descricao: etapa.descricao,
+      valor: etapa.valor,
+    });
+  };
+
+  const confirmarBaixaParcela = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || !parcelaBaixa) return;
+    const { etapaId, contaId, descricao } = parcelaBaixa;
     mutate(
       (d) => {
         const s = d.servicos.find((x) => x.id === servicoAtual.id);
-        const etp = s?.etapas.find((e) => e.id === etapaId);
+        const etp = s?.etapas.find((item) => item.id === etapaId);
         if (etp) {
           etp.status = 'pago';
         }
@@ -87,17 +108,18 @@ export function DetalhesServicoDialog({
           const c = d.contasPagar.find((x) => x.id === alvoContaId);
           if (c) {
             c.status = 'pago';
-            c.dataPagamento = new Date().toISOString().slice(0, 10);
-            c.formaPagamento = 'pix';
+            c.dataPagamento = baixaData;
+            c.formaPagamento = baixaForma;
           }
         }
       },
       {
         acao: 'Baixa de Parcela',
-        descricao: `Baixou pagamento de parcela da empreitada "${servicoAtual.descricao}" via Pix`,
+        descricao: `Baixou pagamento da parcela "${descricao}" (${servicoAtual.descricao}) via ${LABEL_FORMA_PAGAMENTO[baixaForma]}`,
       },
     );
-    toast('Parcela baixada como Paga via Pix!');
+    toast(`Parcela baixada como paga via ${LABEL_FORMA_PAGAMENTO[baixaForma]}!`, 'success');
+    setParcelaBaixa(null);
   };
 
   const estornarParcela = (etapaId: string, contaId?: string) => {
@@ -287,9 +309,9 @@ export function DetalhesServicoDialog({
                             <Button
                               variant="secondary"
                               size="sm"
-                              onClick={() => liquidarParcelaRapida(etp.id, etp.contaPagarId)}
+                              onClick={() => abrirModalBaixaParcela(etp)}
                             >
-                              Dar Baixa (Pix)
+                              Registrar Pagamento
                             </Button>
                           ) : (
                             <div className="flex items-center justify-end gap-2">
@@ -374,6 +396,51 @@ export function DetalhesServicoDialog({
           </div>
         )}
       </div>
+
+      <Dialog
+        open={!!parcelaBaixa}
+        onClose={() => setParcelaBaixa(null)}
+        closeOnBackdrop={false}
+        title="Registrar Pagamento de Parcela"
+        subtitle={
+          parcelaBaixa
+            ? `${parcelaBaixa.descricao} · ${fmtBRL(parcelaBaixa.valor)}`
+            : ''
+        }
+      >
+        <form onSubmit={confirmarBaixaParcela} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Data do Pagamento">
+              <Input
+                type="date"
+                required
+                value={baixaData}
+                onChange={(e) => setBaixaData(e.target.value)}
+              />
+            </Field>
+            <Field label="Forma de Pagamento">
+              <Select
+                value={baixaForma}
+                onChange={(e) => setBaixaForma(e.target.value as FormaPagamento)}
+              >
+                {(Object.keys(LABEL_FORMA_PAGAMENTO) as FormaPagamento[]).map((fp) => (
+                  <option key={fp} value={fp}>
+                    {LABEL_FORMA_PAGAMENTO[fp]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setParcelaBaixa(null)}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="primary" icon={<CheckCircle className="size-4" />}>
+              Confirmar Baixa
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </Dialog>
   );
 }

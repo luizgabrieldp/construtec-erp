@@ -148,6 +148,7 @@ export function ObraFormDialog({ open, onClose, obraParaEditar }: ObraFormDialog
     <Dialog
       open={open}
       onClose={onClose}
+      closeOnBackdrop={false}
       title={obraParaEditar ? 'Editar Obra' : 'Nova Obra'}
       subtitle="Defina o cronograma, fase atual e responsáveis da obra"
       wide
@@ -222,7 +223,7 @@ export function ObraFormDialog({ open, onClose, obraParaEditar }: ObraFormDialog
           </>
         )}
 
-        <Field label="Cor de Identificação">
+        <Field as="div" label="Cor de Identificação">
           <div className="flex items-center gap-2 pt-1">
             {CORES_DISPONIVEIS.map((c) => (
               <button

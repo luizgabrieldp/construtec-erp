@@ -1,16 +1,45 @@
-import { FIRESTORE_BASE_URL, sendWebPushNotification, VAPID_PUBLIC_KEY } from './_webpush.js';
+import {
+  FIRESTORE_BASE_URL,
+  fromFirestoreFields,
+  isValidPushEndpoint,
+  sendWebPushNotification,
+  VAPID_PUBLIC_KEY,
+} from './_webpush.js';
 
 async function carregarSubscriptionsFirestore() {
   try {
-    const res = await fetch(`${FIRESTORE_BASE_URL}/construtec_erp/push_subscriptions`);
+    const res = await fetch(`${FIRESTORE_BASE_URL}/push_subscriptions`);
     if (!res.ok) return [];
     const doc = await res.json();
-    const rawJson = doc?.fields?.payload?.stringValue;
+    const fields = doc?.fields || {};
+    if (Array.isArray(fields.subscriptions?.arrayValue?.values)) {
+      const parsed = fromFirestoreFields(fields);
+      return Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [];
+    }
+    const rawJson = fields?.payload?.stringValue;
     if (!rawJson) return [];
     const parsed = JSON.parse(rawJson);
     return Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [];
   } catch {
     return [];
+  }
+}
+
+function isRequisicaoAutorizada(req) {
+  const cronSecret = process.env.CRON_SECRET;
+  const authHeader = req.headers?.authorization || '';
+  if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
+    return true;
+  }
+
+  const reqHost = String(req.headers?.['x-forwarded-host'] || req.headers?.host || '').toLowerCase();
+  const origin = req.headers?.origin || req.headers?.referer;
+  if (!origin || !reqHost) return false;
+  try {
+    const parsed = new URL(String(origin));
+    return parsed.host.toLowerCase() === reqHost;
+  } catch {
+    return false;
   }
 }
 
@@ -26,34 +55,50 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  if (!isRequisicaoAutorizada(req)) {
+    return res.status(403).json({ error: 'Forbidden origin' });
+  }
+
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
-    const { subscription, destinatarioTipo, destinatarioId, criadoPorId, notification } = body;
+    const { subscription, destinatarioTipo, destinatarioId, notification } = body;
 
-    if (!notification || !notification.title) {
+    if (!notification || typeof notification.title !== 'string' || !notification.title.trim()) {
       return res.status(400).json({ error: 'Missing notification title' });
     }
 
+    const sanitizedNotification = {
+      title: notification.title.trim().slice(0, 140),
+      body: typeof notification.body === 'string' ? notification.body.trim().slice(0, 500) : '',
+      tag: typeof notification.tag === 'string' ? notification.tag.slice(0, 80) : 'construtec-push',
+      data: {
+        url: typeof notification.data?.url === 'string' && notification.data.url.startsWith('/')
+          ? notification.data.url
+          : '/tarefas',
+      },
+    };
+
     const targets = [];
 
-    // Se enviou uma subscription direta (ex: teste imediato do dispositivo)
-    if (subscription && subscription.endpoint && subscription.keys) {
+    if (subscription && subscription.keys) {
+      if (!isValidPushEndpoint(subscription.endpoint)) {
+        return res.status(400).json({ error: 'Invalid push subscription endpoint' });
+      }
       targets.push(subscription);
     } else {
       const todas = await carregarSubscriptionsFirestore();
       for (const item of todas) {
-        if (!item?.subscription?.endpoint) continue;
+        if (!item?.subscription || !isValidPushEndpoint(item.subscription.endpoint)) continue;
         const isTodos = !destinatarioTipo || destinatarioTipo === 'todos';
         const isDestinatario = destinatarioId && item.usuarioId === destinatarioId;
-        const isCriador = criadoPorId && item.usuarioId === criadoPorId;
-        if (isTodos || isDestinatario || isCriador) {
+        if (isTodos || isDestinatario) {
           targets.push(item.subscription);
         }
       }
     }
 
     const results = await Promise.allSettled(
-      targets.map((sub) => sendWebPushNotification(sub, notification)),
+      targets.map((sub) => sendWebPushNotification(sub, sanitizedNotification)),
     );
 
     const enviados = results.filter((r) => r.status === 'fulfilled' && r.value.ok).length;

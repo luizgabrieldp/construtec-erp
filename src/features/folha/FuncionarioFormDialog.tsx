@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import {
   Plus,
-  ShieldAlert,
   Users,
   Search,
   CheckSquare,
@@ -57,12 +56,7 @@ export function FuncionarioFormDialog({ open, onClose, funcionarioParaEditar }: 
   // Modais de exclusão
   const [modalExcluirAberto, setModalExcluirAberto] = useState(false);
   const [bloqueioExclusao, setBloqueioExclusao] = useState<string | null>(null);
-
-  // Permissões do encarregado ao editar:
-  // Encarregado NÃO pode editar diária/salário, função e regime. Pode editar nome, apelido, telefone, CPF, Pix e obra padrão.
   const isEdicao = !!funcionarioParaEditar;
-  const podeEditarRemuneracao = isAdmin || !isEdicao;
-  const podeEditarFuncaoRegime = isAdmin || !isEdicao;
 
   // Lista de funções disponíveis (padrão + customizadas)
   const funcoesDisponiveis = [
@@ -297,25 +291,10 @@ export function FuncionarioFormDialog({ open, onClose, funcionarioParaEditar }: 
         (d) => {
           const idx = d.funcionarios.findIndex((f) => f.id === funcionarioParaEditar.id);
           if (idx !== -1) {
-            // Se for encarregado, mantém os campos bloqueados intactos
-            if (!isAdmin) {
-              d.funcionarios[idx] = {
-                ...d.funcionarios[idx],
-                nome: dadosFuncionario.nome,
-                apelido: dadosFuncionario.apelido,
-                telefone: dadosFuncionario.telefone,
-                cpf: dadosFuncionario.cpf,
-                chavePix: dadosFuncionario.chavePix,
-                tipoPix: dadosFuncionario.tipoPix,
-                obraPadraoId: dadosFuncionario.obraPadraoId,
-                empreiteiroId: dadosFuncionario.empreiteiroId,
-              };
-            } else {
-              d.funcionarios[idx] = {
-                ...d.funcionarios[idx],
-                ...dadosFuncionario,
-              };
-            }
+            d.funcionarios[idx] = {
+              ...d.funcionarios[idx],
+              ...dadosFuncionario,
+            };
           }
 
           // Se for empreiteiro, atualiza os colaboradores vinculados em lote
@@ -373,26 +352,16 @@ export function FuncionarioFormDialog({ open, onClose, funcionarioParaEditar }: 
       <Dialog
       open={open}
       onClose={onClose}
+      closeOnBackdrop={false}
       title={funcionarioParaEditar ? 'Editar Colaborador' : 'Novo Colaborador'}
       subtitle={
         funcionarioParaEditar
-          ? !isAdmin
-            ? 'Encarregado: você pode editar Nome, Apelido, Telefone, CPF, Chave Pix e Obra Padrão.'
-            : 'Edição completa de cadastro, remuneração e alocação do colaborador.'
+          ? 'Edição completa de cadastro, remuneração e alocação do colaborador.'
           : 'Cadastre operários de campo, encarregados ou empreiteiros, com diária semanal, quinzenal ou salário fixo'
       }
       wide
     >
       <form onSubmit={salvar} className="space-y-4">
-        {/* Aviso para encarregado na edição */}
-        {isEdicao && !isAdmin && (
-          <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-500">
-            <ShieldAlert className="size-4 shrink-0" />
-            <span>
-              <strong>Permissão de Encarregado:</strong> Alterações de remuneração (diária/salário), função e regime de pagamento são restritas ao Administrador.
-            </span>
-          </div>
-        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label="Nome Completo">
@@ -419,7 +388,7 @@ export function FuncionarioFormDialog({ open, onClose, funcionarioParaEditar }: 
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="text-xs font-semibold text-fg">Função / Cargo</label>
-              {podeEditarFuncaoRegime && !criandoNovaFuncao && (
+              {!criandoNovaFuncao && (
                 <button
                   type="button"
                   onClick={() => setCriandoNovaFuncao(true)}
@@ -444,7 +413,7 @@ export function FuncionarioFormDialog({ open, onClose, funcionarioParaEditar }: 
                       handleAdicionarNovaFuncao();
                     }
                   }}
-                  className="h-10 text-xs"
+                  className="h-10 text-base sm:text-sm"
                 />
                 <Button
                   type="button"
@@ -471,8 +440,6 @@ export function FuncionarioFormDialog({ open, onClose, funcionarioParaEditar }: 
               <Select
                 value={funcao}
                 onChange={(e) => setFuncao(e.target.value)}
-                disabled={!podeEditarFuncaoRegime}
-                className={!podeEditarFuncaoRegime ? 'opacity-70 cursor-not-allowed bg-surface-2' : ''}
               >
                 {funcoesDisponiveis.map((f) => (
                   <option key={f} value={f}>
@@ -487,8 +454,6 @@ export function FuncionarioFormDialog({ open, onClose, funcionarioParaEditar }: 
             <Select
               value={regime}
               onChange={(e) => setRegime(e.target.value as Regime)}
-              disabled={!podeEditarFuncaoRegime}
-              className={!podeEditarFuncaoRegime ? 'opacity-70 cursor-not-allowed bg-surface-2' : ''}
             >
               <option value="diarista">Diarista Semanal</option>
               <option value="diarista_quinzenal">Diarista Quinzenal</option>
@@ -501,13 +466,11 @@ export function FuncionarioFormDialog({ open, onClose, funcionarioParaEditar }: 
         {regime === 'mensalista' ? (
           <Field label="Salário Fixo Mensal (R$)">
             <Input
-              required={podeEditarRemuneracao}
+              required
               inputMode="decimal"
-              placeholder={podeEditarRemuneracao ? 'Ex.: 4500,00' : 'Valor Confidencial (Apenas Administrador)'}
-              value={podeEditarRemuneracao ? salario : '••••••••'}
+              placeholder="Ex.: 4500,00"
+              value={salario}
               onChange={(e) => setSalario(e.target.value.replace(/[^\d,.]/g, ''))}
-              disabled={!podeEditarRemuneracao}
-              className={!podeEditarRemuneracao ? 'opacity-70 cursor-not-allowed bg-surface-2' : ''}
             />
           </Field>
         ) : (
@@ -515,13 +478,11 @@ export function FuncionarioFormDialog({ open, onClose, funcionarioParaEditar }: 
             label={`Valor da Diária (${regime === 'diarista_quinzenal' ? 'Pagamento Quinzenal' : 'Pagamento Semanal'}) (R$)`}
           >
             <Input
-              required={podeEditarRemuneracao}
+              required
               inputMode="decimal"
-              placeholder={podeEditarRemuneracao ? 'Ex.: 220,00' : 'Valor Confidencial (Apenas Administrador)'}
-              value={podeEditarRemuneracao ? diaria : '••••••••'}
+              placeholder="Ex.: 220,00"
+              value={diaria}
               onChange={(e) => setDiaria(e.target.value.replace(/[^\d,.]/g, ''))}
-              disabled={!podeEditarRemuneracao}
-              className={!podeEditarRemuneracao ? 'opacity-70 cursor-not-allowed bg-surface-2' : ''}
             />
           </Field>
         )}
@@ -671,7 +632,7 @@ export function FuncionarioFormDialog({ open, onClose, funcionarioParaEditar }: 
                 placeholder="Filtrar colaboradores por nome ou função..."
                 value={buscaEquipe}
                 onChange={(e) => setBuscaEquipe(e.target.value)}
-                className="pl-8 h-9 text-xs"
+                className="pl-8 h-9 text-base sm:text-xs"
               />
             </div>
 
@@ -790,7 +751,7 @@ export function FuncionarioFormDialog({ open, onClose, funcionarioParaEditar }: 
       subtitle="Proteção de integridade contábil e histórico financeiro"
     >
       <div className="space-y-4">
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-500 flex items-start gap-2.5">
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
           <AlertTriangle className="size-5 shrink-0 mt-0.5" />
           <div className="space-y-1">
             <strong>Histórico Financeiro Vinculado:</strong>
@@ -803,7 +764,7 @@ export function FuncionarioFormDialog({ open, onClose, funcionarioParaEditar }: 
             <Button
               type="button"
               variant="secondary"
-              className="text-amber-500 border-amber-500/40 hover:bg-amber-500/10"
+              className="text-amber-800 dark:text-amber-300 border-amber-500/40 hover:bg-amber-500/10"
               onClick={desativarColaboradorAtual}
             >
               Desativar Agora

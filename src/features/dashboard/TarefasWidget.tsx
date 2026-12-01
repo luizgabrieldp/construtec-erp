@@ -19,11 +19,13 @@ import { Card, CardHeader, Badge, Button } from '@/components/ui';
 import { Dialog } from '@/components/ui/Dialog';
 import { toast } from '@/components/ui/Toast';
 import { useErp, useData } from '@/data/store';
+import { useAuth } from '@/data/auth';
 import { useHoje } from '@/hooks';
 import type { Tarefa } from '@/domain/types';
 import { gerarProximaTarefaRecorrente } from '@/domain/engine';
 import { LABEL_RECORRENCIA_TAREFA } from '@/domain/labels';
 import { startOfWeek, addDays, diffDays } from '@/lib/dates';
+import { isTarefaRelevanteParaUsuario } from '@/lib/notifications';
 import { fmtDateShort } from '@/lib/format';
 import { cn, uid } from '@/lib/utils';
 import { TarefaFormDialog } from '@/features/tarefas/TarefaFormDialog';
@@ -31,6 +33,7 @@ import { TarefaFormDialog } from '@/features/tarefas/TarefaFormDialog';
 export function TarefasWidget() {
   const data = useData();
   const mutate = useErp((s) => s.mutate);
+  const usuarioAtual = useAuth((s) => s.usuarioAtual);
   const hoje = useHoje();
 
   const [tab, setTab] = useState<'dia' | 'semana'>('dia');
@@ -48,16 +51,20 @@ export function TarefasWidget() {
     return map;
   }, [data.obras]);
 
+  const tarefasVisiveis = useMemo(() => {
+    return data.tarefas.filter((t) => isTarefaRelevanteParaUsuario(t, usuarioAtual));
+  }, [data.tarefas, usuarioAtual]);
+
   // Tarefas atrasadas pendentes (anteriores a hoje)
   const tarefasAtrasadas = useMemo(() => {
-    return data.tarefas
+    return tarefasVisiveis
       .filter((t) => !t.concluida && t.data < hoje)
       .sort((a, b) => a.data.localeCompare(b.data));
-  }, [data.tarefas, hoje]);
+  }, [tarefasVisiveis, hoje]);
 
   // Tarefas do dia (inclui tarefas atrasadas pendentes no topo)
   const tarefasDoDia = useMemo(() => {
-    const atrasadas = data.tarefas
+    const atrasadas = tarefasVisiveis
       .filter((t) => !t.concluida && t.data < hoje)
       .sort((a, b) => {
         if (a.data !== b.data) return a.data.localeCompare(b.data);
@@ -67,7 +74,7 @@ export function TarefasWidget() {
         return pB - pA;
       });
 
-    const hojeTarefas = data.tarefas
+    const hojeTarefas = tarefasVisiveis
       .filter((t) => t.data === hoje)
       .sort((a, b) => {
         // Pendentes primeiro
@@ -81,11 +88,11 @@ export function TarefasWidget() {
       });
 
     return [...atrasadas, ...hojeTarefas];
-  }, [data.tarefas, hoje]);
+  }, [tarefasVisiveis, hoje]);
 
   // Tarefas da semana
   const tarefasDaSemana = useMemo(() => {
-    return data.tarefas
+    return tarefasVisiveis
       .filter((t) => t.data >= semanaInicio && t.data <= semanaFim)
       .sort((a, b) => {
         if (a.concluida !== b.concluida) return a.concluida ? 1 : -1;
@@ -95,7 +102,7 @@ export function TarefasWidget() {
         const pB = pesoPrio[b.prioridade || 'media'];
         return pB - pA;
       });
-  }, [data.tarefas, semanaInicio, semanaFim]);
+  }, [tarefasVisiveis, semanaInicio, semanaFim]);
 
   const tarefasExibidas = tab === 'dia' ? tarefasDoDia : tarefasDaSemana;
   const pendentesDiaCount = tarefasDoDia.filter((t) => !t.concluida).length;
@@ -262,7 +269,7 @@ export function TarefasWidget() {
             >
               <span>Tarefas do Dia</span>
               {pendentesDiaCount > 0 ? (
-                <span className="flex size-4 items-center justify-center rounded-full bg-brand text-[10px] text-white">
+                <span className="flex size-4 items-center justify-center rounded-full bg-brand-solid text-[10px] text-white">
                   {pendentesDiaCount}
                 </span>
               ) : (
@@ -318,9 +325,8 @@ export function TarefasWidget() {
                 return (
                   <div
                     key={t.id}
-                    onClick={() => abrirEdicao(t)}
                     className={cn(
-                      'group flex items-start gap-3 rounded-xl border border-line p-3 transition-colors cursor-pointer',
+                      'group flex items-start gap-3 rounded-xl border border-line p-3 transition-colors',
                       t.concluida
                         ? 'bg-surface-2/20 opacity-60 hover:opacity-100'
                         : atrasada
@@ -333,7 +339,7 @@ export function TarefasWidget() {
                       type="button"
                       onClick={(e) => toggleConcluida(t, e)}
                       title={t.concluida ? 'Marcar como pendente' : 'Marcar como concluída'}
-                      className="mt-0.5 text-muted hover:text-brand transition-colors shrink-0"
+                      className="mt-0.5 text-muted hover:text-brand transition-colors shrink-0 cursor-pointer"
                     >
                       {t.concluida ? (
                         <CheckCircle2 className="size-4 text-emerald-500" />
@@ -342,8 +348,12 @@ export function TarefasWidget() {
                       )}
                     </button>
 
-                    {/* Conteúdo da Tarefa */}
-                    <div className="flex-1 min-w-0">
+                    {/* Conteúdo clicável da Tarefa */}
+                    <button
+                      type="button"
+                      onClick={() => abrirEdicao(t)}
+                      className="flex-1 min-w-0 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 rounded-lg"
+                    >
                       <div className="flex flex-wrap items-center gap-1.5 mb-1">
                         <span
                           className={cn(
@@ -401,12 +411,12 @@ export function TarefasWidget() {
                           {t.diaInteiro ? (
                             <>
                               <Sun className="size-2.5 text-amber-500" />
-                              <span>Dia todo (08:00)</span>
+                              <span>Dia todo (07:30)</span>
                             </>
                           ) : (
                             <>
                               <Clock className="size-2.5 text-brand" />
-                              <span>{t.horario || '08:00'}</span>
+                              <span>{t.horario || '07:30'}</span>
                             </>
                           )}
                         </span>
@@ -443,7 +453,7 @@ export function TarefasWidget() {
                           </span>
                         ) : null}
                       </div>
-                    </div>
+                    </button>
 
                     {/* Botão de Excluir */}
                     <button

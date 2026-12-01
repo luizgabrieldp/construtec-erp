@@ -31,14 +31,26 @@ try {
   console.log('1. Carregando módulos via SSR do Vite...');
   const { useErp } = await server.ssrLoadModule('/src/data/store.ts');
   const { useAuth } = await server.ssrLoadModule('/src/data/auth.ts');
-  const { verificarLembretesTarefas, isTarefaRelevanteParaUsuario } = await server.ssrLoadModule('/src/lib/notifications.ts');
+  const {
+    verificarLembretesTarefas,
+    isTarefaRelevanteParaUsuario,
+    isTarefaNotificavelParaUsuario,
+  } = await server.ssrLoadModule('/src/lib/notifications.ts');
   const { ATUALIZACOES_SISTEMA } = await server.ssrLoadModule('/src/data/atualizacoes.ts');
 
   console.log('   ✅ Módulos carregados com sucesso!');
 
-  // Teste 2: Validar versões v2.0.1, v2.0.0, v1.8.7, v1.8.6, v1.8.5, v1.8.4, v1.8.3, v1.8.2 e v1.8.1 e passos visuais
-  console.log('2. Validando integridade das releases v2.0.1, v2.0.0, v1.8.7, v1.8.6, v1.8.5, v1.8.4, v1.8.3, v1.8.2 e v1.8.1 em ATUALIZACOES_SISTEMA...');
-  const v201 = ATUALIZACOES_SISTEMA[0];
+  // Teste 2: Validar versões v2.1.0, v2.0.1, v2.0.0, v1.8.7, v1.8.6, v1.8.5, v1.8.4, v1.8.3, v1.8.2 e v1.8.1 e passos visuais
+  console.log('2. Validando integridade das releases v2.1.0, v2.0.1, v2.0.0, v1.8.7, v1.8.6, v1.8.5, v1.8.4, v1.8.3, v1.8.2 e v1.8.1 em ATUALIZACOES_SISTEMA...');
+  const v210 = ATUALIZACOES_SISTEMA[0];
+  assert.equal(v210.versao, 'v2.1.0');
+  assert.ok(v210.titulo.includes('Web Push'));
+  assert.deepEqual(v210.tags, ['Novo', 'Melhoria', 'Correção']);
+  assert.ok(v210.mudancas.length >= 4);
+  assert.ok(v210.passosVisuais.length >= 3);
+
+  const v201 = ATUALIZACOES_SISTEMA.find((r) => r.versao === 'v2.0.1');
+  assert.ok(v201, 'v2.0.1 deve estar no histórico');
   assert.equal(v201.versao, 'v2.0.1');
   assert.ok(v201.titulo.includes('Web Push'));
   assert.deepEqual(v201.tags, ['Novo', 'Melhoria', 'Correção']);
@@ -173,7 +185,17 @@ try {
     criadoPorId: 'usr-admin-1',
   };
   assert.equal(isRelevante(tEncarregado, userEncarregado), true, 'Encarregado é o destinatário');
-  assert.equal(isRelevante(tEncarregado, userAdmin), true, 'Admin é o criador, deve ser relevante');
+  assert.equal(isRelevante(tEncarregado, userAdmin), true, 'Admin é o criador, deve ser relevante para acompanhamento');
+  assert.equal(
+    isTarefaNotificavelParaUsuario(tEncarregado, userEncarregado),
+    true,
+    'Encarregado destinatário deve receber notificação/alerta',
+  );
+  assert.equal(
+    isTarefaNotificavelParaUsuario(tEncarregado, userAdmin),
+    false,
+    'Admin criador de tarefa delegada não deve ser notificado pelo sino/push',
+  );
 
   const outroUser = { id: 'usr-outro-3', nome: 'Outro', perfil: 'encarregado', ativo: true };
   assert.equal(isRelevante(tEncarregado, outroUser), false, 'Outro usuário não deve receber');
@@ -231,7 +253,7 @@ try {
 
   const popoverSrc = readFileSync(resolve('src/components/layout/NotificacoesPopover.tsx'), 'utf-8');
   assert.ok(popoverSrc.includes('getNotificacoesLidas(usuarioId)'), 'NotificacoesPopover deve isolar storage por usuário via getNotificacoesLidas');
-  assert.ok(popoverSrc.includes('isTarefaRelevanteParaUsuario'), 'NotificacoesPopover deve usar isTarefaRelevanteParaUsuario');
+  assert.ok(popoverSrc.includes('isTarefaNotificavelParaUsuario'), 'NotificacoesPopover deve usar isTarefaNotificavelParaUsuario');
   assert.ok(popoverSrc.includes('Trash2'), 'NotificacoesPopover deve incluir botão Trash2');
 
   const widgetSrc = readFileSync(resolve('src/features/dashboard/TarefasWidget.tsx'), 'utf-8');

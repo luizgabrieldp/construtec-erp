@@ -15,7 +15,7 @@ import {
   Layers,
   Printer,
 } from 'lucide-react';
-import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select } from '@/components/ui';
+import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, SegmentedTabs, Select } from '@/components/ui';
 import { Dialog } from '@/components/ui/Dialog';
 import { StatCard } from '@/components/ui/StatCard';
 import { toast } from '@/components/ui/Toast';
@@ -64,6 +64,7 @@ export function FolhaPage() {
       funcionarioFuncao: f ? getLabelFuncao(f.funcao) : 'Operário',
       funcionarioRegime: f?.regime || 'diarista',
       funcionarioTelefone: f?.telefone,
+      funcionarioPix: f?.chavePix,
       tipo: fech.tipo,
       inicio: fech.inicio,
       fim: fech.fim,
@@ -286,56 +287,52 @@ export function FolhaPage() {
         <StatCard
           label="Folha Pendente"
           value={fmtBRL(totalPendenteFolha)}
-          icon={<DollarSign className="size-4 sm:size-5 text-amber-500" />}
-          tone={totalPendenteFolha > 0 ? 'amber' : undefined}
+          icon={<DollarSign className="size-4 sm:size-5" />}
+          tone={totalPendenteFolha > 0 ? 'amber' : 'neutral'}
           hint="Em aberto"
         />
         <StatCard
           label="Total Pago"
           value={fmtBRL(totalPagoFolha)}
-          icon={<CheckCircle className="size-4 sm:size-5 text-emerald-500" />}
+          icon={<CheckCircle className="size-4 sm:size-5" />}
           tone="green"
           hint="Liquidado no histórico"
         />
         <StatCard
           label="Fechamentos"
           value={data.fechamentos.length}
-          icon={<FileText className="size-4 sm:size-5 text-brand" />}
+          icon={<FileText className="size-4 sm:size-5" />}
+          tone="brand"
           hint={`${data.fechamentos.filter((f) => f.tipo === 'semanal').length} sem. · ${data.fechamentos.filter((f) => f.tipo === 'quinzenal').length} quinz. · ${data.fechamentos.filter((f) => f.tipo === 'mensal').length} mens.`}
         />
         <StatCard
           label="Equipe na Folha"
           value={data.funcionarios.filter((f) => f.ativo).length}
-          icon={<Users className="size-4 sm:size-5 text-blue-500" />}
-          tone="blue"
+          icon={<Users className="size-4 sm:size-5" />}
+          tone="neutral"
           hint="Profissionais ativos"
         />
       </div>
 
       {/* Abas */}
-      <div className="mt-8 flex gap-2 border-b border-line pb-px">
-        <button
-          onClick={() => setAbaAtiva('historico')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
-            abaAtiva === 'historico'
-              ? 'border-brand text-brand'
-              : 'border-transparent text-muted hover:text-fg'
-          }`}
-        >
-          <FileText className="size-4" />
-          Histórico de Fechamentos ({data.fechamentos.length})
-        </button>
-        <button
-          onClick={() => setAbaAtiva('previsao')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
-            abaAtiva === 'previsao'
-              ? 'border-brand text-brand'
-              : 'border-transparent text-muted hover:text-fg'
-          }`}
-        >
-          <Clock className="size-4" />
-          Previsão Acumulada da Semana
-        </button>
+      <div className="mt-6 sm:mt-8">
+        <SegmentedTabs
+          value={abaAtiva}
+          onChange={setAbaAtiva}
+          items={[
+            {
+              id: 'historico',
+              label: 'Histórico de Fechamentos',
+              icon: <FileText className="size-4" />,
+              count: data.fechamentos.length,
+            },
+            {
+              id: 'previsao',
+              label: 'Previsão Acumulada da Semana',
+              icon: <Clock className="size-4" />,
+            },
+          ]}
+        />
       </div>
 
       {abaAtiva === 'historico' && (
@@ -378,7 +375,154 @@ export function FolhaPage() {
             }
           />
 
-          <div className="overflow-x-auto p-5 pt-0">
+          {/* Mobile Cards (telas < md) */}
+          <div className="space-y-3 p-4 pt-0 md:hidden">
+            {fechamentosFiltrados.map((fech) => {
+              const funcionario = data.funcionarios.find((f) => f.id === fech.funcionarioId);
+              const conta = data.contasPagar.find((c) => c.id === fech.contaPagarId);
+              const totalAjustes = fech.ajustes.reduce((s, a) => s + a.valor, 0);
+              const tipoTone =
+                fech.tipo === 'semanal'
+                  ? 'blue'
+                  : fech.tipo === 'quinzenal'
+                  ? 'orange'
+                  : fech.tipo === 'personalizado'
+                  ? 'neutral'
+                  : 'green';
+              const tipoLabel =
+                fech.tipo === 'semanal'
+                  ? 'Semanal'
+                  : fech.tipo === 'quinzenal'
+                  ? 'Quinzenal'
+                  : fech.tipo === 'personalizado'
+                  ? 'Personalizado'
+                  : 'Mensal';
+
+              return (
+                <div
+                  key={fech.id}
+                  className="rounded-xl border border-line bg-surface-2/50 p-3.5 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-fg truncate">
+                        {funcionario?.nome || 'Desconhecido'}
+                      </div>
+                      <div className="text-xs text-muted">
+                        {funcionario ? getLabelFuncao(funcionario.funcao) : ''}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="text-base font-bold tabular-nums text-fg">
+                        {fmtBRL(fech.total)}
+                      </div>
+                      {conta ? (
+                        <Badge tone={conta.status === 'pago' ? 'green' : 'amber'}>
+                          {conta.status === 'pago' ? 'Pago' : 'Pendente'}
+                        </Badge>
+                      ) : (
+                        <Badge tone="neutral">Desvinculado</Badge>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                    <Badge tone={tipoTone}>{tipoLabel}</Badge>
+                    <span className="tabular-nums">
+                      {fmtDateShort(fech.inicio)} a {fmtDateShort(fech.fim)}
+                    </span>
+                    <span>·</span>
+                    <span className="font-semibold text-fg tabular-nums">
+                      {fech.diasTrabalhados} dias
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted border-t border-line/60 pt-2">
+                    <span>
+                      Base: <strong className="text-fg">{fmtBRL(fech.valorBase)}</strong>
+                      {totalAjustes !== 0 && (
+                        <span className={totalAjustes > 0 ? ' text-emerald-500 font-medium' : ' text-red-500 font-medium'}>
+                          {' '}({totalAjustes > 0 ? `+${fmtBRL(totalAjustes)}` : fmtBRL(totalAjustes)})
+                        </span>
+                      )}
+                    </span>
+                    {conta && (
+                      <span>
+                        {conta.status === 'pago' && conta.dataPagamento
+                          ? `${fmtDateShort(conta.dataPagamento)}${conta.formaPagamento ? ` · ${LABEL_FORMA_PAGAMENTO[conta.formaPagamento]}` : ''}`
+                          : `Venc. ${fmtDateShort(conta.vencimento)}`}
+                      </span>
+                    )}
+                  </div>
+
+                  {fech.distribuicao.length > 0 && (
+                    <div className="space-y-1 border-t border-line/60 pt-2">
+                      {fech.distribuicao.map((d, i) => {
+                        const obra = data.obras.find((o) => o.id === d.centroId);
+                        const nomeObra = obra ? obra.nome : 'Sede / Matriz';
+                        const cor = obra ? obra.cor : '#64748B';
+                        return (
+                          <div key={i} className="flex items-center justify-between text-[11px]">
+                            <span className="flex items-center gap-1.5 truncate">
+                              <span className="size-2 shrink-0 rounded-full" style={{ background: cor }} />
+                              <span className="truncate">{nomeObra}</span>
+                            </span>
+                            <span className="tabular-nums font-semibold text-fg">{fmtBRL(d.valor)}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {conta && conta.status === 'pendente' && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        icon={<CheckCircle className="size-3.5" />}
+                        onClick={() => abrirModalBaixa(fech)}
+                      >
+                        Dar Baixa
+                      </Button>
+                    )}
+                    {conta && conta.status === 'pago' && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={<Undo2 className="size-3.5 text-amber-500" />}
+                        onClick={() => setFechamentoParaEstornar(fech)}
+                      >
+                        Estornar
+                      </Button>
+                    )}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<Printer className="size-3.5 text-brand" />}
+                      onClick={() => setRecibosParaVisualizar([gerarDadosRecibo(fech)])}
+                    >
+                      Recibo
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<RotateCcw className="size-3.5" />}
+                      onClick={() => setFechamentoParaReabrir(fech)}
+                    >
+                      Reabrir
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+            {fechamentosFiltrados.length === 0 && (
+              <div className="py-8 text-center text-sm text-muted">
+                Nenhum fechamento de folha encontrado com os filtros selecionados.
+              </div>
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto p-5 pt-0">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-line text-xs font-semibold uppercase tracking-wider text-muted">
