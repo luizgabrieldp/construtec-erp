@@ -138,7 +138,13 @@ try {
   assert.ok(swSrc.includes('/documents/erp/dados'), 'Service Worker deve ler erp/dados');
   assert.ok(swSrc.includes("'/logo-completo-trim.png'"), 'Service Worker deve pré-cachear logo-completo-trim.png');
   assert.ok(swSrc.includes("'/logo-completo-dark-trim.png'"), 'Service Worker deve pré-cachear logo-completo-dark-trim.png');
-  assert.ok(existsSync(resolve('.github/workflows/push-notifications-cron.yml')), 'Workflow cron GitHub Actions deve existir');
+  const workflowPath = resolve('.github/workflows/push-notifications-cron.yml');
+  assert.ok(existsSync(workflowPath), 'Workflow cron GitHub Actions deve existir');
+  const workflowSrc = readFileSync(workflowPath, 'utf-8');
+  assert.ok(
+    !/^\s*if:.*secrets\./m.test(workflowSrc),
+    'Workflow GitHub Actions não deve referenciar secrets no campo if do job',
+  );
   console.log('   ✅ Web Push & Cron validados!');
 
   // 5. Privacidade de tarefas, Presença desmarcável, Top Layer, Dialog, CSS, Manifest e FolhaPage

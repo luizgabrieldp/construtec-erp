@@ -8,11 +8,11 @@ on:
 jobs:
   disparar-lembretes:
     runs-on: ubuntu-latest
-    if: ${{ vars.APP_URL != '' || secrets.APP_URL != '' }}
+    timeout-minutes: 2
     steps:
       - name: Acionar endpoint de lembretes agendados
         env:
-          APP_URL: ${{ secrets.APP_URL }}
+          APP_URL: ${{ secrets.APP_URL || vars.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           if [ -z "$APP_URL" ]; then
@@ -21,7 +21,8 @@ jobs:
           fi
           TARGET="${APP_URL%/}/api/cron-notifications"
           if [ -n "$CRON_SECRET" ]; then
-            curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$TARGET"
+            curl -fsS --max-time 30 -H "Authorization: Bearer $CRON_SECRET" "$TARGET"
           else
-            curl -fsS "$TARGET"
+            curl -fsS --max-time 30 "$TARGET"
           fi
+          echo ""
